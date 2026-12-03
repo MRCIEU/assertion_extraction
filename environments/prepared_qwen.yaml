@@ -1,0 +1,30 @@
+name: prepared_qwen
+purpose: 指定 Qwen3-8B 的 CPU tokenizer 验证与后续离线执行接口
+status: existing_environment_reused
+python: 3.12.3
+platform: linux_x86_64
+user_site_enabled: false
+observed_import_versions:
+  torch: 2.5.1+cu124
+  transformers: 4.56.1
+  peft: 0.17.1
+  accelerate: 1.10.1
+  tokenizers: 0.22.0
+  safetensors: 0.4.5
+  numpy: 2.0.2
+  pandas: 2.2.3
+  pyarrow: 21.0.0
+  PyYAML: 6.0.2
+  Jinja2: 3.1.4
+cuda_runtime_in_torch: '12.4'
+gpu_driver_and_bf16_validation: deferred_to_allocated_gpu
+optional_vllm: absent_not_required
+test_runner: python_stdlib_unittest
+installation_performed: false
+shared_environment_modified: false
+environment_notes:
+  - 必须设置 PYTHONNOUSERSITE=1，避免用户级包覆盖共享环境。
+  - 这是本接口实测版本记录，不替换仓库历史 pyproject 依赖锁定。
+  - 使用显式 Python 路径与 PYTHONPATH，不在共享环境中执行 pip install 项目。
+  - 共享环境 pip check 仍报告 oqupy 和 black-it 对 numpy 的冲突；二者不属于本接口依赖。
+  - 完整机器环境清单和运行日志保留在外部工作目录，GPU 兼容性尚未实测。
