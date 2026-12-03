@@ -1,6 +1,7 @@
 """Bounded delegated attempts; exact phase records still use the canonical ledger."""
 import hashlib
 import json
+import re
 from pathlib import Path
 from schema_study.resource_contract import digest, require, timestamp, utc_now
 from schema_study.resource_phases import frozen_retry_key
@@ -94,7 +95,8 @@ def validate_derived_attempt(data, approval, profile, workload, proposal, *, now
     devices = observed.get('devices', [])
     require(observed.get('device_count') == 1 and len(devices) == 1
             and devices[0]['memory_mib'] >= resource['min_gpu_memory_mib']
-            and resource['gpu_name_pattern'] in devices[0]['name'] and devices[0]['bf16_supported'] is True,
+            and re.search(resource['gpu_name_pattern'], devices[0]['name'], re.IGNORECASE)
+            and devices[0]['bf16_supported'] is True,
             'Capacity evidence does not describe a compatible allocated device')
     prior = []
     for key, entry in data['entries'].items():

@@ -76,6 +76,10 @@ class DelegationTests(unittest.TestCase):
         validate_phase(self.data,self.a,self.profile,self.work,now=NOW)
         self.validate()
 
+    def test_capacity_name_uses_same_regex_as_runtime(self):
+        self.profile['compatible_resources_by_mode']['inference_smoke']['rtx3090']['gpu_name_pattern']='SYNTHETIC.*gpu'
+        self.validate()
+
     def test_second_requires_correction_and_terminal_accounting(self):
         key=self.add_failed('first')
         with self.assertRaisesRegex(ResourceError,'Corrective'):self.validate()
