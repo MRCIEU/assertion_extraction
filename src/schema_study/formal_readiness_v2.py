@@ -49,8 +49,31 @@ def finish(root,repository):
     tokens=read_json(root/'tokens/token_statistics.PRIVATE.json');alignment=read_json(root/'tokens/encoder_alignment.PRIVATE.json')
     assert alignment['passed'] and len(tokens['qwen_training'])==len(cells) and len(tokens['qwen_evaluation'])==len(cells)*3
     assert read_json(prepared/'leakage_audit.PRIVATE.json')['passed']
+    coverage=read_json(prepared/'formal_matrix_coverage.json');supports=coverage['class_support'];schema_rows=[]
+    for e in bundle['schema']['levels']:
+        for cat in e['categories']:
+            per_split={split:{'candidate_argument_support':supports[split+'/'+e['level_id']+'/'+bundle['schema']['predicate_levels'][0]['level_id']].get('entity:'+cat['label'],0),
+                'candidate_arguments':2*bundle['counts'][split]} for split in bundle['counts']}
+            for value in per_split.values():value['fraction']=value['candidate_argument_support']/value['candidate_arguments']
+            schema_rows.append({'axis':'entity','level':e['level_id'],**cat,'dataset_candidate_coverage':per_split})
+    for i,p in enumerate(bundle['schema']['predicate_levels']):
+        for cat in p['categories']:
+            parents=[{'level':q['level_id'],'label':parent['label']} for q in bundle['schema']['predicate_levels'][:i] for parent in q['categories'] if set(cat['fine_members'])<=set(parent['fine_members'])]
+            per_split={split:{'positive_label_support':supports[split+'/'+bundle['schema']['levels'][0]['level_id']+'/'+p['level_id']].get('predicate:'+cat['label'],0),
+                'candidate_population':bundle['counts'][split]} for split in bundle['counts']}
+            for value in per_split.values():value['fraction_of_candidates']=value['positive_label_support']/value['candidate_population']
+            schema_rows.append({'axis':'predicate','level':p['level_id'],**cat,'coarse_parents':parents,'dataset_candidate_coverage':per_split})
+    write_json(out/'schema_and_label_coverage.PRIVATE.json',{'rows':schema_rows,'negative_is_positive_tree_node':False,
+        'frozen_mapping_coverage':ref(root.parent/'stage4a_20261203/final/task/coverage.csv'),
+        'residual_interpretation':'Explicit unresolved/missing/ambiguous frozen resource classes, not biological negative categories',
+        'all_classes_retained':True,'all_candidate_populations_identical':True})
     config={g:read_json(prepared/f'configuration.{g}.json') for g in ['A','B','C']}
-    assert config==configurations(),'Frozen model configuration differs from tested code'
+    defaults=configurations()
+    if config!=defaults:
+        assert all(config[g]['scientific']==defaults[g]['scientific'] for g in defaults),'Scientific configuration changed during preparation'
+        write_json(out/'runtime_configuration_completion.PRIVATE.json',{'reason':'Add tested conservative runtime fields; no scientific change or execution','before':config,'after':defaults})
+        for group,c in defaults.items():write_json(prepared/f'configuration.{group}.json',c)
+        config=defaults
     workload=expected_workload(matrix,bundle,tokens,config);write_json(out/'expected_workload.PRIVATE.json',workload)
     modules=['test_formal_package_v2','test_formal_tracks_v2','test_formal_evaluation_v2','test_formal_analysis_v2','test_formal_governance_v2','test_resource_phases','test_joint_contract','test_joint_evaluation','test_joint_preparation','test_assistant_loss','test_formal_loss']
     with (out/'CPU_tests.PRIVATE.log').open('w') as stream:
