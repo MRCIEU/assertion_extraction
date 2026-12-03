@@ -39,7 +39,7 @@ def checkpoint_sink(root,identity,*,previous_step=0):
         require({str(t.dtype) for t in package["adapter"].values()}=={"torch.float32"},"Actual adapter precision differs from explicit formal configuration")
         require(all(bool(torch.isfinite(t).all()) for t in package["adapter"].values()),"Non-finite adapter checkpoint")
         package={**package,"precision_state":{"base":"bfloat16","adapter":"float32","grad_scaler":None,"autocast":False,"quantization":"none"}}
-        path=publish_checkpoint(root,package,identity,torch.save,previous_step=last)
+        path=publish_checkpoint(root,package,identity,lambda path,state:torch.save(state,path),previous_step=last)
         last=package["step"]
         return path
     return publish

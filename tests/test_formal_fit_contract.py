@@ -12,6 +12,20 @@ from schema_study.models.schedule import learning_rate_at_step
 
 
 class FitControlTests(unittest.TestCase):
+    def test_checkpoint_serializer_uses_state_then_path(self):
+        from schema_study.formal_training import checkpoint_sink
+        saved=[]
+        tensor=SimpleNamespace(dtype='torch.float32')
+        torch_stub=SimpleNamespace(isfinite=lambda t:SimpleNamespace(all=lambda:True),save=lambda state,path:saved.append((state,path)))
+        def publish(root,package,identity,writer,previous_step):
+            self.assertEqual(previous_step,0)
+            writer(Path('synthetic-resume.pt'),package)
+            return Path('synthetic-resume.pt')
+        with patch.dict('sys.modules',{'torch':torch_stub}),patch('schema_study.formal_training.publish_checkpoint',publish):
+            checkpoint_sink('synthetic-unused',{})(None,{'adapter':{'lora_A':tensor},'step':250})
+        self.assertEqual(saved[0][0]['step'],250)
+        self.assertEqual(saved[0][1],Path('synthetic-resume.pt'))
+
     def test_formal_interface_binds_selected_position_loss(self):
         from schema_study.formal_training import fit_arguments, proposed_configuration
         from schema_study.assistant_loss import assistant_position_loss
