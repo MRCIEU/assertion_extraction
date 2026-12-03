@@ -217,8 +217,9 @@ def _bars(path, rows, title, field="strict_f1"):
 
 def generate_report(matrix, evaluations, schema, output, *, dataset_statistics=None, resource_records=None,
                     evaluation_splits=(("biored","test"),("bc8","bc8")), synthetic=False,
-                    bootstrap_replicates=2000, seed=13):
-    """Build ten report sections, artifacts and strict first-interim completeness.
+                    bootstrap_replicates=2000, seed=13, planning_plan=None,
+                    reporting_receipts=(), checkpoint_receipts=(), elapsed_hours=None):
+    """Build evidence-only tables; WP-F1P allows predefined interim comparisons.
 
     Actual score records must carry accepted=True, synthetic=False, and a linked
     formal-result provenance receipt. Its validity is owned by execution acceptance.
@@ -338,6 +339,35 @@ def generate_report(matrix, evaluations, schema, output, *, dataset_statistics=N
                "status":"SYNTHETIC_TEST_ONLY" if synthetic else "COMPLETE" if complete else "AWAITING_FORMAL_RESULTS",
                "formal_result_admission":"accepted flag plus linked protocol/dataset/execution receipt digests; execution acceptance owns signature/content verification",
                "limitations":CAUTIONS,"no_invented_performance_values":True}
+    # The full production frame must use checkpoint/dev-aware progress receipts.
+    # Keep historical small synthetic analysis fixtures backward compatible.
+    if planning_plan is not None or len(matrix)==72:
+        from schema_study.formal_wave_planning import reporting_snapshot, wave
+        from schema_study.formal_tracks_v2 import configurations
+        frame=planning_plan
+        if frame is None:
+            cfg=configurations()
+            frame={'matrix_sha256':digest(matrix),'conditions':[
+                {'condition':c,'wave':wave(c['granularity']),'checkpoint_required':c['group']!='A',
+                 'checkpoint_selection':cfg[c['group']]['scientific'].get('checkpoint_selection'),
+                 'configuration_sha256':digest(cfg[c['group']]),
+                 'required_splits':(['biored/dev'] if c['group']!='A' else [])+['biored/test','bc8/bc8']} for c in matrix]}
+        if frame['matrix_sha256']!=digest(matrix):raise ValueError('Reporting plan matrix differs')
+        # A completion summary cannot promote an absent score artifact into results.
+        # Dev/checkpoint inventories are separately admitted by execution acceptance.
+        for receipt in reporting_receipts:
+            if receipt.get('accepted') is True and receipt.get('complete_population') is True and receipt['split'] in ('biored/test','bc8/bc8'):
+                dataset,split=receipt['split'].split('/')
+                record=native.get((receipt['condition_id'],dataset,split))
+                if record is None or not record['coverage'].get('execution_complete') or receipt.get('result_sha256')!=digest(record):
+                    raise ValueError('Interim receipt lacks matching complete native evaluation artifact')
+        progress=reporting_snapshot(frame,reporting_receipts,checkpoint_receipts,elapsed_hours=elapsed_hours)
+        (output/'incremental_progress.json').write_text(json.dumps(progress,ensure_ascii=False,indent=2)+'\n')
+        summary.update(reporting_state=progress['state'],full_conventional_matrix_complete=progress['full_conventional_matrix_complete'],
+                       final_project_report_complete=False,
+                       interim_scientific_report_complete=not synthetic and progress['state']!='technical_progress',
+                       status='SYNTHETIC_TEST_ONLY' if synthetic else progress['state'].upper(),
+                       final_report_requires='Full prescribed evaluations, accepted selected checkpoints, development reporting and semantic deliverables')
     (output/"analysis_manifest.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2)+"\n")
     prose = ["# 正式粒度实验阶段报告", "", "状态："+summary["status"], "", "本报告仅汇总已验收的正式结果；缺失结果为空，不填零，也不使用 profiling 或历史不兼容实验替代。", ""]
     for name in sections:
@@ -357,13 +387,20 @@ def main(argv=None):
     parser.add_argument("--resources",type=Path)
     parser.add_argument("--synthetic",action="store_true")
     parser.add_argument("--bootstrap-replicates",type=int,default=2000)
+    parser.add_argument('--planning-plan',type=Path)
+    parser.add_argument('--reporting-receipts',type=Path)
+    parser.add_argument('--checkpoint-receipts',type=Path)
+    parser.add_argument('--elapsed-hours',type=float)
     args=parser.parse_args(argv)
     matrix=[json.loads(line) for line in args.matrix.read_text().splitlines() if line.strip()]
     records=[json.loads(Path(path).read_text()) for path in json.loads(args.evaluations.read_text())]
     generate_report(matrix,records,json.loads(args.schema.read_text()),args.output,
                     dataset_statistics=json.loads(args.dataset_statistics.read_text()) if args.dataset_statistics else None,
                     resource_records=json.loads(args.resources.read_text()) if args.resources else None,
-                    synthetic=args.synthetic,bootstrap_replicates=args.bootstrap_replicates)
+                    synthetic=args.synthetic,bootstrap_replicates=args.bootstrap_replicates,
+                    planning_plan=json.loads(args.planning_plan.read_text()) if args.planning_plan else None,
+                    reporting_receipts=json.loads(args.reporting_receipts.read_text()) if args.reporting_receipts else (),
+                    checkpoint_receipts=json.loads(args.checkpoint_receipts.read_text()) if args.checkpoint_receipts else (),elapsed_hours=args.elapsed_hours)
 
 
 if __name__=="__main__":
