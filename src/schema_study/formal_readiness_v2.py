@@ -180,7 +180,7 @@ def finish(root,repository):
         modes=([('train',None)] if group in ['B','C'] else [])+[('evaluate',s) for s in (['test','bc8','dev'] if group in ['B','C'] else ['test','bc8'])]
         for mode,split in modes:
             operations.append({'operation_id':c['condition_id']+'.'+mode+('.'+split if split else ''),'condition_id':c['condition_id'],'group':group,'mode':mode,'split':split,
-                'condition_ref':ref(prepared/'conditions'/(c['condition_id']+'.json')),'condition_sha256':resource_digest(c),
+                'condition_ref':ref(prepared/'conditions'/(c['condition_id']+'.json')),'condition_sha256':resource_digest(read_json(prepared/'conditions'/(c['condition_id']+'.json'))),
                 'config_ref':ref(prepared/f'configuration.{group}.json'),'config_sha256':resource_digest(config[group]),
                 'bundle_ref':ref(prepared/'data_manifest.PRIVATE.json'),'data_identity':file_sha(prepared/'data_manifest.PRIVATE.json'),
                 'paths':{'model':str(model_path),'tokenizer':str(tokenizer_path),'revision':c['model_revision']},

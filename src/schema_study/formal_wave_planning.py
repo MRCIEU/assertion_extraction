@@ -361,14 +361,29 @@ def compile_from_handoff(root):
     configs={g:read_bound(ref) for g,ref in h['model_configs'].items()}
     ops=read_bound(h['prepared_operation_specifications']);work=json.loads((root/'handoff/expected_workload.PRIVATE.json').read_text());stats=json.loads((root/'token_statistics.PRIVATE.json').read_text())
     require(work['dataset_manifest_sha256_canonical']==digest(dataset),'Dataset work identity differs')
+    corrections=[]
     for op in ops:
         frozen=read_bound(op['condition_ref']);c=next(c for c in matrix if c['condition_id']==op['condition_id'])
-        require(digest(frozen)==op['condition_sha256'] and all(frozen.get(k)==v for k,v in c.items()),'Condition file changed')
+        correction=normalise_condition_binding(op,c,frozen)
+        if correction:corrections.append(correction)
     plan=build_plan(matrix,work,configs,ops,stats)
+    plan['operation_binding_corrections']=corrections
     plan['source_refs']={**h['formal_refs'],'operations':h['prepared_operation_specifications'],
         'workload':{'path':str(root/'handoff/expected_workload.PRIVATE.json'),'sha256':file_hash(root/'handoff/expected_workload.PRIVATE.json')},
         'token_statistics':{'path':str(root/'token_statistics.PRIVATE.json'),'sha256':file_hash(root/'token_statistics.PRIVATE.json')}}
     return plan
+
+def normalise_condition_binding(operation, matrix_row, complete_condition):
+    """Repair the historical compact-row digest only after exact file verification."""
+    require(all(complete_condition.get(k)==v for k,v in matrix_row.items()),'Condition scientific fields differ')
+    old=operation['condition_sha256'];full=digest(complete_condition)
+    require(old in (digest(matrix_row),full),'Unknown historical condition identity')
+    if old==full:return None
+    correction={'operation_id':operation['operation_id'],'old_condition_sha256':old,'new_condition_sha256':full,
+                'reason':'Runtime execution_inputs hashes the complete condition manifest, not its compact matrix row',
+                'scientific_fields_unchanged':True,'original_operation_sha256':digest(operation)}
+    operation['condition_sha256']=full
+    return correction
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--formal-root',type=Path,required=True);p.add_argument('--output',type=Path,required=True)

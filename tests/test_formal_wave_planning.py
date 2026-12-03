@@ -8,7 +8,7 @@ from schema_study.resource_contract import digest, ResourceError
 from schema_study.formal_tracks_v2 import configurations
 from schema_study.formal_wave_planning import (build_plan, ready_nodes, estimate_costs, pack_allocations,
     resource_projection, reusable_development, reporting_snapshot, semantic_frame, semantic_union_readiness,
-    COUNTS, SPLITS)
+    COUNTS, SPLITS, normalise_condition_binding)
 
 def fixture():
     cfg=configurations();matrix=[];work=[];ops=[];stats={'encoder_by_condition':{}}
@@ -65,6 +65,15 @@ class PlanningTests(unittest.TestCase):
             with self.assertRaises(ResourceError):build_plan(*args)
         args=copy.deepcopy(self.args);args[1]['conditions'][24]['training']['optimizer_steps']-=1
         with self.assertRaises(ResourceError):build_plan(*args)
+
+    def test_compact_condition_digest_migration_is_scientifically_exact(self):
+        row=self.args[0][0];full={**row,'bundle':{'sha256':'d'*64},'splits':['test','bc8']}
+        op=copy.deepcopy(self.args[3][0]);before=copy.deepcopy(op)
+        correction=normalise_condition_binding(op,row,full)
+        self.assertEqual(op['condition_sha256'],digest(full));self.assertTrue(correction['scientific_fields_unchanged'])
+        self.assertEqual(correction['original_operation_sha256'],digest(before))
+        self.assertIsNone(normalise_condition_binding(op,row,full))
+        with self.assertRaises(ResourceError):normalise_condition_binding(op,row,{**full,'model_revision':'changed'})
 
     def test_ready_track_does_not_wait_for_others_or_wave(self):
         cid='synthetic.A.E5.P0';deps=[cid+'.inputs','formal.resource_envelope','storage.retention','A.assets','A.inference_hardware']
