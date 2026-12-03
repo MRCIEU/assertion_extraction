@@ -29,7 +29,7 @@ def cpu_only(output):
 def freeze(build,output,repo,schedule):
     from schema_study.schemas import load_schema,assert_partition
     cpu_only(output);output.mkdir(parents=True,exist_ok=False)
-    levels=json.loads((build/'candidate_schedules.json').read_text())[schedule]
+    levels=normalise_anchor_rules(json.loads((build/'candidate_schedules.json').read_text())[schedule])
     locals_by_type=json.loads((build/'local_certificates.PRIVATE.json').read_text())
     construction=json.loads((build/'construction_input.PRIVATE.json').read_text());records=construction['records'];support=construction['support'];arg=construction['argument_weights']
     table=[]
@@ -53,7 +53,7 @@ def freeze(build,output,repo,schedule):
     origin=json.loads((build/'source_identity.PRIVATE.json').read_text())
     manifest={'interface_version':VERSION,'acceptance_status':'ACCEPTED_WITH_DOCUMENTED_LIMITATIONS','construction_split':'train',
        'construction_population_sha256':origin['construction_population_sha256'],'resource_snapshots':origin['resource_snapshots'],
-       'implementation_sha256':origin['implementation_sha256'],'class_review_sha256':origin['class_review_sha256'],
+       'implementation_sha256':origin['implementation_sha256'],'freeze_implementation_sha256':digest(Path(__file__)),'class_review_sha256':origin['class_review_sha256'],
        'local_certificates_sha256':digest(build/'local_certificates.PRIVATE.json'),
        'policy':{'version':'closed_singleton_residual_v1','schedule':schedule,'unseen_policy':'Apply frozen certificates only; no new labels. Missing, ambiguous and unseen categories take the explicit branch residual.',
          'multiple_inheritance':'Only singleton admissible resource proposals; ambiguous facets are residual; ontology ancestors do not masquerade as disjoint explicit siblings.',

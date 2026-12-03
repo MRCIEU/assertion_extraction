@@ -89,6 +89,17 @@ def map_local(local, proposals, cut):
             status='classified' if p in rule['children'] else ('missing_or_ambiguous_mapping' if p is None else 'mapped_category_outside_frozen_vocabulary')
     return cid,status
 
+def normalise_anchor_rules(levels):
+    for level in levels:
+        for category in level['categories']:
+            if level['level_id']=='E0':
+                category['membership_rule']={'native_types':list(NATIVES)}
+                category['exclusion_rule']='None within the eligible task population.'
+            elif level['level_id']=='E1':
+                category['membership_rule']={'native_types':[n for n in NATIVES if BROAD[n]==category['label']]}
+                category['exclusion_rule']='Native types outside the listed broad-group membership.'
+    return levels
+
 def validate_levels(levels):
     previous=None
     for i,level in enumerate(levels):
@@ -122,4 +133,4 @@ def global_levels(locals_by_type, cuts, roles):
                 while p not in previous_ids:p=all_cats[p]['parent_id']
                 cats.append({**c,'parent_id':p})
         levels.append({'level_id':'E'+str(len(levels)),'role':role,'local_cut':cut,'categories':cats});previous_cut=cut
-    validate_levels(levels);return levels
+    normalise_anchor_rules(levels);validate_levels(levels);return levels

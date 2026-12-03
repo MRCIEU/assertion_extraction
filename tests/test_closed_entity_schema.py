@@ -28,3 +28,9 @@ class ClosedTest(unittest.TestCase):
         cid,_=map_local(a,rec('one','A')['proposals'],1)
         self.assertTrue(a['levels'][1]['categories'][cid]['residual'])
         self.assertNotIn('CellLine — A',[c['label'] for c in a['levels'][1]['categories'].values()])
+
+    def test_anchor_membership_is_explicit(self):
+        levels=global_levels({},[],[])
+        self.assertEqual(set(levels[0]['categories'][0]['membership_rule']['native_types']),set(NATIVES))
+        molecular=next(c for c in levels[1]['categories'] if c['label']=='Molecular_Entity')
+        self.assertEqual(set(molecular['membership_rule']['native_types']),{'ChemicalEntity','GeneOrGeneProduct','SequenceVariant'})
