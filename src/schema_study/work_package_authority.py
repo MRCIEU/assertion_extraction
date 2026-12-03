@@ -21,6 +21,12 @@ def validate_authority(data, approval, *, now):
     if ref is None:
         return None
     grant = bound_document(ref)
+    if grant.get('version') == 'wpf0c-delegated-authority-v1':
+        from schema_study.wpf0c_contract import validate_authority as check
+        return check(data,approval,grant,now=now)
+    if grant.get('version') == 'wpf0-delegated-authority-v1':
+        from schema_study.wpf0_contract import validate_authority as check
+        return check(data, approval, grant, now=now)
     if grant.get('version') == 'wp2a-delegated-authority-v1':
         return validate_wp2a_authority(data,approval,grant,now=now)
     project = effective_project(data)
@@ -59,7 +65,7 @@ def validate_authority(data, approval, *, now):
 def delegated_profile_permitted(data, approval, profile, *, now):
     """Only walltime can differ from an already permitted resource profile."""
     grant = validate_authority(data, approval, now=now)
-    if grant and grant.get('version') == 'wp2a-delegated-authority-v1':
+    if grant and grant.get('version') in ('wp2a-delegated-authority-v1','wpf0-delegated-authority-v1','wpf0c-delegated-authority-v1'):
         return digest(profile) in grant['permitted_profile_sha256']
     if not grant or 'walltime_adjustment_within_project_envelope' not in grant['allowed_actions']:
         return False
@@ -78,6 +84,12 @@ def validate_derived_attempt(data, approval, profile, workload, proposal, *, now
     grant = validate_authority(data, approval, now=now or utc_now())
     if grant is None:
         return
+    if grant.get('version') == 'wpf0c-delegated-authority-v1':
+        from schema_study.wpf0c_contract import validate_attempt
+        return validate_attempt(data,approval,profile,workload,proposal,grant,now=now or utc_now())
+    if grant.get('version') == 'wpf0-delegated-authority-v1':
+        from schema_study.wpf0_contract import validate_attempt
+        return validate_attempt(data,approval,profile,workload,proposal,grant,now=now or utc_now())
     if grant.get('version') == 'wp2a-delegated-authority-v1':
         return validate_wp2a_attempt(data,approval,profile,workload,proposal,grant,now=now or utc_now())
     name = approval['delegated_workload']; scope = grant['institutional_scope']

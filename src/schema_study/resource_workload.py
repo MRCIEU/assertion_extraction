@@ -79,7 +79,8 @@ def combine_manifests(task, tokens):
             require(unit["identity"].get(k) == v, "Unit/token identity mismatch")
         steps = integer(unit.get("training_steps", 0), "training_steps")
         if unit["kind"] == "training":
-            require(steps > 0 and unit.get("checkpoint_boundary") is True, "Training chunk must have an explicit safe boundary")
+            edge=classifier and unit.get('readiness_edge_backward_only') is True
+            require((steps > 0 or edge and steps==0) and unit.get("checkpoint_boundary") is True, "Training chunk must have an explicit safe boundary")
         else:
             require(steps == 0, "Inference has training steps")
         totals = {k: 0 for k in COUNTERS}
@@ -95,10 +96,12 @@ def combine_manifests(task, tokens):
             condition = item["condition"]
             require(condition in expected_conditions, "Unexpected matrix condition")
             role = item.get('role', 'training' if unit['kind'] == 'training' else 'inference')
-            dev_selection = role == 'development_selection'
+            readiness_inference=role=='readiness_inference'
+            if readiness_inference:require(classifier and unit.get('readiness_workload')=='WP-F0C','Readiness forward role outside explicit encoder probe')
+            dev_selection = role in ('development_selection','readiness_inference')
             if classifier:
                 if unit['kind'] == 'training':
-                    require(role in ('training', 'development_selection'), 'Invalid C training item role')
+                    require(role in ('training', 'development_selection','readiness_inference'), 'Invalid C training item role')
                     expected_split, expected_setting = ('dev', 'sft_eval') if dev_selection else ('train', 'sft_train')
                     require(condition['dataset'] == 'biored' and condition['split'] == expected_split
                             and condition['setting'] == expected_setting, 'Formal C training/selection split or setting mismatch')
@@ -133,7 +136,10 @@ def combine_manifests(task, tokens):
                 if 'role' in m:
                     require(m['role'] == role, 'Measured role differs from task')
                 classifier_counts['classification_targets'] += n_targets
-                if dev_selection:
+                if readiness_inference:
+                    classifier_counts['readiness_inference_requests']=classifier_counts.get('readiness_inference_requests',0)+1
+                    classifier_counts['readiness_inference_input_tokens']=classifier_counts.get('readiness_inference_input_tokens',0)+m['input_tokens']
+                elif dev_selection:
                     classifier_counts['development_selection_requests'] += 1
                     classifier_counts['development_selection_input_tokens'] += m['input_tokens']
                 elif is_train:
@@ -153,6 +159,8 @@ def combine_manifests(task, tokens):
         if classifier and unit['kind'] == 'training':
             require(totals['training_examples'] > 0 and totals['training_steps'] <= totals['training_examples'],
                     'C training unit must contain actual training presentations for its optimizer steps')
+            if unit.get('readiness_edge_backward_only'):
+                require(steps==0 and totals['training_examples']<=2 and all(c['entity']=='E0' and c['predicate']=='P0' for c in own_conditions.values()),'Edge backward check must remain bounded E0/P0')
         metadata = ({'formal_group': unit['formal_group'], 'task_version': unit['task_version'],
                      'target_kind': unit['target_kind'], **classifier_counts} if classifier else {})
         units.append({"unit_id": unit["unit_id"], "kind": unit["kind"], "identity": unit["identity"],

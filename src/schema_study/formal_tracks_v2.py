@@ -220,8 +220,16 @@ def encoder_weight_policy(revision,torch_version,sha256,byte_count):
     return {'use_safetensors':False,'weights_only':True}
 
 
-def load_runtime(condition,configuration,paths,gate,*,training=False,adapter=None):
-    group=configuration['scientific']['group'];validate_configuration(configuration,group,executing=True)
+def load_runtime(condition,configuration,paths,gate,*,training=False,adapter=None,readiness=False):
+    group=configuration['scientific']['group']
+    if readiness:
+        # A live readiness capability permits testing proposed hardware limits;
+        # it never turns those proposed limits into a formal acceptance receipt.
+        from schema_study.wpf0_runtime import ReadinessGate
+        if not isinstance(gate,ReadinessGate) or not gate.active:raise PermissionError('Live WP-F0 readiness capability required')
+        validate_configuration(configuration,group,executing=False)
+        if configuration['runtime'].get('hardware_validated') is not False:raise ValueError('Readiness must not claim prior hardware acceptance')
+    else:validate_configuration(configuration,group,executing=True)
     require_gate(gate,condition,'train' if training else 'evaluate',configuration)
     if training and group=='A':raise ValueError('Zero-shot group cannot train')
     if adapter is not None and (training or group!='B'):raise ValueError('Only B evaluation accepts an adapter')
@@ -265,27 +273,31 @@ def load_runtime(condition,configuration,paths,gate,*,training=False,adapter=Non
     return model,tokenizer
 
 
-def _save_checkpoint(root,header,model,optimizer,scheduler,group,torch):
+def _save_checkpoint(root,header,model,optimizer,scheduler,group,torch,*,restricted_state=False):
     from schema_study.checkpoint_retention import publish
     def writer(pending):
         if group=='B':model.save_pretrained(pending/'adapter',safe_serialization=True)
         else:torch.save(model.state_dict(),pending/'model.pt')
-        torch.save({'optimizer':optimizer.state_dict(),'scheduler':scheduler.state_dict(),'rng':_capture_rng(torch)},pending/'training_state.pt')
-    # Publication adds COMPLETE and the established lock; no cleanup is invoked.
+        rng=_capture_rng(torch)
+        if restricted_state:
+            n=rng['numpy'];rng['numpy']=(n[0],n[1].tolist(),n[2],n[3],n[4])
+        torch.save({'optimizer':optimizer.state_dict(),'scheduler':scheduler.state_dict(),'rng':rng,
+                    'restricted_state':restricted_state},pending/'training_state.pt')
+    # Atomic publication and reader locks coexist with restricted tensor-state recovery.
     return publish(root,header,writer)
 
 
-def _load_checkpoint(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch):
+def _load_checkpoint(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch,*,restricted_state=False):
     from contextlib import nullcontext
     from schema_study.checkpoint_retention import checkpoint_reader
     path=Path(path)
     if (path/'FINAL_MODEL.json').exists():raise ValueError('Final inference export has no training recovery state')
     context=checkpoint_reader(path,binding) if (path/'COMPLETE').exists() else nullcontext()
     with context:
-        return _load_checkpoint_unlocked(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch)
+        return _load_checkpoint_unlocked(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch,restricted_state=restricted_state)
 
 
-def _load_checkpoint_unlocked(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch):
+def _load_checkpoint_unlocked(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch,*,restricted_state=False):
     path=Path(path);_verify_checkpoint(path)
     header=json.loads((path/'header.json').read_text());validate_checkpoint_header(header,binding,total_steps,order_hash)
     if group=='B':
@@ -294,7 +306,11 @@ def _load_checkpoint_unlocked(path,binding,total_steps,order_hash,model,optimize
         outcome=set_peft_model_state_dict(model,load_file(str(path/'adapter/adapter_model.safetensors')))
         if outcome.unexpected_keys:raise ValueError('Unexpected adapter checkpoint keys')
     else:model.load_state_dict(torch.load(path/'model.pt',map_location='cpu',weights_only=True),strict=True)
-    state=torch.load(path/'training_state.pt',map_location='cpu',weights_only=False)
+    state=torch.load(path/'training_state.pt',map_location='cpu',weights_only=restricted_state)
+    if restricted_state and state.get('restricted_state') is not True:raise ValueError('Restricted checkpoint state required')
+    if state.get('restricted_state'):
+        import numpy as np
+        n=state['rng']['numpy'];state['rng']['numpy']=(n[0],np.asarray(n[1],dtype=np.uint32),n[2],n[3],n[4])
     optimizer.load_state_dict(state['optimizer']);scheduler.load_state_dict(state['scheduler']);_restore_rng(state['rng'],torch)
     return header
 
@@ -413,7 +429,7 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
         claim.unlink(missing_ok=True)
 
 
-def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition):
+def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition,*,observer=None):
     import torch
     from schema_study.formal_encoder_v2 import encode_document,check_encoder_limits
     tp=fp=fn=0;model.eval();s=configuration['scientific']
@@ -422,9 +438,10 @@ def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition):
             require_gate(gate,condition,'train',configuration)
             encoded=encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap'])
             check_encoder_limits(encoded,configuration['runtime'])
-            _,_,r=model(encoded)
+            outputs=model(encoded);_,_,r=outputs
             prediction={p for p,v in zip(row['predicate_labels'],r.sigmoid().tolist()) if v>=s['relation_threshold']};gold=set(row['target']['relations'])
             tp+=len(prediction&gold);fp+=len(prediction-gold);fn+=len(gold-prediction)
+            if observer is not None:observer(row,encoded,outputs)
     return 2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else 0.
 
 
