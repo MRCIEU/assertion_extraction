@@ -239,7 +239,12 @@ class ResourceLedger:
             require(hashlib.sha256(self.path.read_bytes()).hexdigest()==amendment['previous_ledger_sha256'],
                     'Ledger changed before explicit project amendment')
             summary=self._summary(data)
-            require(summary['open_allocations']==0 and not summary['blocked'],'Settle current allocations before amendment')
+            require(not summary['blocked'],'Resolve accounting discrepancies before amendment')
+            if 'temporary_concurrency' in project:
+                from schema_study.resource_project_amendment import validate_temporary_concurrency
+                validate_temporary_concurrency(data,project,effective_project(data),now=moment)
+            else:
+                require(summary['open_allocations']==0,'Settle current allocations before amendment')
             require(project['total_gpu_seconds']>=summary['completed_gpu_seconds'],'Amendment cannot erase historical spend')
             self._exclusive_durable(self._amendment_path(amendment),(json.dumps(record,sort_keys=True)+'\n').encode())
             data.setdefault('project_amendments',[]).append(record)
@@ -439,6 +444,9 @@ class ResourceLedger:
                 require(not claimed.intersection(proposal['unit_ids']), 'Work already claimed; retries need separate explicit approval')
             summary = self._summary(data)
             project_limit=effective_project(data)['max_concurrency'] if data['version']=='resource-ledger-v2.1' else self.approval['max_concurrency']
+            if data['version']=='resource-ledger-v2.1':
+                from schema_study.resource_project_amendment import reservation_concurrency_limit
+                project_limit=reservation_concurrency_limit(data,proposal,now=now or utc_now())
             require(summary["open_allocations"] < project_limit, "Project concurrency exceeded")
             phase_open=sum(e['state'] in OPEN for k,e in data['entries'].items()
                            if data['version']!='resource-ledger-v2.1' or data['entry_phases'][k]==digest(self.approval))
