@@ -34,33 +34,58 @@ def main():
     except ImportError as exc:
         raise ExecutionBlocked("Stage 4A/B/D integration is absent; no model loading allowed") from exc
     bindings = integrate(plan,refs)
-    # The only budget interface: atomically claim an EXISTING Stage 4D reservation.
-    # The context must retain failed/interrupted allocations for later sacct settlement.
-    # It must not release estimated remaining hours on a Python exception.
-    with bindings.claim_existing_reservation(digest(args.manifest),job_id):
-        bindings.validate_assets()  # Stage 4B: metadata/hash/environment, never weights.
-        for key in ("HF_HUB_OFFLINE","TRANSFORMERS_OFFLINE","HF_HUB_DISABLE_IMPLICIT_TOKEN"):
-            require(os.environ.get(key) == "1", "Offline environment required")
-        devices = []
-        if plan["resources"]["gpus"]:
-            import torch
-            for index in range(torch.cuda.device_count()):
-                prop = torch.cuda.get_device_properties(index)
-                devices.append({"name":prop.name,"memory_mib":prop.total_memory//(1024**2),"bf16_supported":prop.major>=8 and torch.cuda.is_bf16_supported()})
-        bindings.validate_allocation(job,dict(os.environ),devices)
-        rows = bindings.prepare_task()  # Stage 4A: frozen population and exact tokenisation.
-        output = Path(plan["output_dir"])
-        output.mkdir(parents=True,exist_ok=False)
-        (output/"allocation.PRIVATE.json").write_text(json.dumps({"job":job,"visible_devices":devices},indent=2))
-        def stop(signum,frame):
-            raise InterruptedError("Allocation stopping; no retry or resubmission")
-        signal.signal(signal.SIGTERM,stop)
-        signal.signal(signal.SIGUSR1,stop)
-        if plan["mode"] == "cpu_prepare":
-            bindings.cpu_prepare(output)
-        else:
-            from schema_study.bp1_smoke import execute_backend
-            execute_backend(plan,rows,bindings,output)
+    from schema_study.smoke_observation import SmokeObservation, gpu_process_memory
+    output = Path(plan["output_dir"])
+    output.mkdir(parents=True,exist_ok=False)
+    observation = SmokeObservation(output)
+    bindings.observation = observation
+    def stop(signum,frame):
+        raise InterruptedError("Allocation stopping; no retry or resubmission")
+    signal.signal(signal.SIGTERM,stop)
+    signal.signal(signal.SIGUSR1,stop)
+    try:
+        observation.stage("runtime_claim")
+        # Claim never releases budget on exception; terminal sacct owns settlement.
+        with bindings.claim_existing_reservation(digest(args.manifest),job_id):
+            observation.stage("asset_verification")
+            bindings.validate_assets()
+            observation.stage("assets_verified", checkpoint_verification_seconds=getattr(bindings,"checkpoint_verification_seconds",None))
+            for key in ("HF_HUB_OFFLINE","TRANSFORMERS_OFFLINE","HF_HUB_DISABLE_IMPLICIT_TOKEN"):
+                require(os.environ.get(key) == "1", "Offline environment required")
+            observation.stage("device_and_allocation_validation")
+            devices = []
+            diagnostics = {}
+            if plan["resources"]["gpus"]:
+                import torch
+                for index in range(torch.cuda.device_count()):
+                    prop = torch.cuda.get_device_properties(index)
+                    devices.append({"name":prop.name,"memory_mib":prop.total_memory//(1024**2),"bf16_supported":prop.major>=8 and torch.cuda.is_bf16_supported(),"compute_capability":[prop.major,prop.minor]})
+                diagnostics={"torch_version":torch.__version__,"cuda_runtime":torch.version.cuda,"cuda_available":torch.cuda.is_available()}
+                try:
+                    nvidia=subprocess.run(['nvidia-smi','--query-gpu=index,uuid,driver_version,memory.total','--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=5)
+                    diagnostics['physical_device_inventory']=nvidia.stdout
+                    diagnostics['inventory_returncode']=nvidia.returncode
+                except (OSError,subprocess.TimeoutExpired):
+                    diagnostics['physical_device_inventory']=None
+            (output/"allocation.PRIVATE.json").write_text(json.dumps({"job":job,"visible_devices":devices,"diagnostics":diagnostics},indent=2))
+            bindings.validate_allocation(job,dict(os.environ),devices)
+            observation.stage("exact_task_validation")
+            rows = bindings.prepare_task()
+            if plan["mode"] == "cpu_prepare":
+                bindings.cpu_prepare(output)
+            else:
+                from schema_study.bp1_smoke import execute_backend
+                execute_backend(plan,rows,bindings,output)
+            observation.complete()
+    except BaseException as exc:
+        torch_module=sys.modules.get('torch')
+        if torch_module is not None and torch_module.cuda.is_initialized():
+            try:
+                observation.state['failure_memory']={"peak_allocated_bytes":torch_module.cuda.max_memory_allocated(),"peak_reserved_bytes":torch_module.cuda.max_memory_reserved(),**gpu_process_memory()}
+            except Exception:
+                observation.state['failure_memory_unavailable']=True
+        observation.failure(exc)
+        raise
 
 
 if __name__ == "__main__":

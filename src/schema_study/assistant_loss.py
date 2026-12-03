@@ -1,7 +1,7 @@
 """Exact assistant-only causal CE without prompt-position vocabulary logits."""
 
 
-def assistant_position_loss(model, batch):
+def assistant_position_loss(model, batch, observer=None):
     import torch
     import torch.nn.functional as F
 
@@ -20,5 +20,9 @@ def assistant_position_loss(model, batch):
     logits = output.logits
     if logits.shape[:2] != targets.shape:
         raise ValueError("Backend did not honour selected causal logit positions")
+    if observer is not None:
+        observer({'sequence_tokens':labels.shape[1], 'selected_positions':positions.numel(),
+                  'supervised_tokens':int(supervised.sum()),'logits_shape':list(logits.shape),
+                  'next_token_shift':1,'dense_logits_fallback':False})
     return F.cross_entropy(logits.float().reshape(-1, logits.shape[-1]),
                            targets.reshape(-1), ignore_index=-100)

@@ -751,6 +751,8 @@ def fit(
     stop_after: int | None = None,
     step_observer=None,
     loss_function=None,
+    batch_observer=None,
+    update_observer=None,
 ) -> dict:
     """Optimise adapter parameters. `steps` is the optimiser-step horizon of this segment."""
     configuration = dict(configuration or production_configuration())
@@ -868,11 +870,20 @@ def fit(
                 position = cursor.index
                 if retain_consumed:
                     consumed.append([int(value) for value in batch["input_ids"].reshape(-1)[:8].tolist()])
+                if batch_observer is not None and device.type == "cuda":
+                    torch.cuda.synchronize(device)
+                batch_started = time.perf_counter()
                 loss = (loss_function or sequence_loss)(model, batch)
                 if not torch.isfinite(loss):
                     raise RuntimeError("Loss is not finite.")
                 (loss / accumulate).backward()
                 accumulated += float(loss.detach())
+                if batch_observer is not None:
+                    if device.type == "cuda":
+                        torch.cuda.synchronize(device)
+                    batch_observer({"step":step+1,"accumulation_index":_offset+1,
+                                    "sequence_tokens":int(batch["input_ids"].shape[1]),
+                                    "loss":float(loss.detach()),"forward_backward_seconds":time.perf_counter()-batch_started})
             if step == 0 and not any(parameter.grad is not None and float(parameter.grad.abs().sum()) > 0 for parameter in trainable):
                 raise RuntimeError("LoRA parameters received no gradient.")
             if _is_fsdp2(model):
@@ -881,7 +892,11 @@ def fit(
                 model.clip_grad_norm_(1.0)
             else:
                 torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+            if update_observer is not None:
+                update_observer("before", model, step+1, accumulate)
             optimizer.step()
+            if update_observer is not None:
+                update_observer("after", model, step+1, accumulate)
             if step_observer is not None:
                 if device.type == "cuda":
                     torch.cuda.synchronize(device)

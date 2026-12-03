@@ -28,3 +28,5 @@ Stage 4D 的独立资源规划接口见 [统一资源审批、预算和记账](r
 [集成来源、显式 prompt 版本与执行边界](stage4_integration.zh.md)。完整历史已合并；GPU 执行仍要求独立审批与所有真实验收门槛。
 
 - [Stage 4R 资源锁修复与审批准备](resource_lock_remediation.zh.md)
+
+- [Stage 4S 有界功能 smoke 与授权门槛](stage4s_functional_smoke.zh.md)
