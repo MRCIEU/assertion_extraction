@@ -54,13 +54,18 @@ def validate_approval(approval, *, now=None, executable=True):
     for key in ("approval_id", "project_id", "budget_id", "authority", "statement", "validity_scope"):
         require(isinstance(approval.get(key), str) and bool(approval[key].strip()), f"Missing {key}")
     require(integer(approval.get("max_concurrency"), "max concurrency", 1) == 1, "Initial project concurrency must be one")
-    require(integer(approval.get("max_gpus"), "max GPUs", 1) == 1, "Actual multi-GPU execution is not enabled")
+    cpu = approval.get("synthetic_cpu_only") is True
+    require(integer(approval.get("max_gpus"), "max GPUs") == (0 if cpu else 1), "GPU scope mismatch")
+    if cpu:
+        require(approval.get("validity_scope") == "synthetic-cpu-transaction-only", "CPU scope must be synthetic")
+        require(approval.get("total_gpu_seconds") == 0, "CPU transaction cannot carry a GPU budget")
+        require(approval.get("max_walltime_seconds", 601) <= 600, "CPU transaction exceeds ten minutes")
     require(approval.get("automatic_retry") is False and approval.get("automatic_requeue") is False,
             "Automatic retry/requeue prohibited")
     for key in ("ledger_path", "output_root"):
         require(isinstance(approval.get(key), str) and Path(approval[key]).is_absolute(), f"Missing absolute {key}")
     for key in ("total_gpu_seconds", "max_walltime_seconds"):
-        integer(approval.get(key), key, 1)
+        integer(approval.get(key), key, 0 if cpu and key == "total_gpu_seconds" else 1)
     limits = approval.get("limits", {})
     for key in COUNTERS:
         integer(limits.get(key), key)
@@ -81,6 +86,8 @@ def validate_approval(approval, *, now=None, executable=True):
         require(all(isinstance(v, str) and v for v in condition.values()), "Empty condition")
         require(condition["setting"] in {"zero_shot", "sft_eval", "sft_train"}, "Unsupported setting")
     require(len({digest(c) for c in conditions}) == len(conditions), "Duplicate conditions")
+    if cpu:
+        require(all(c["dataset"] == "synthetic" for c in conditions), "Research data forbidden in CPU transaction")
     require(re.fullmatch(r"[a-f0-9]{64}", approval.get("matrix_sha256", "")) is not None, "Missing matrix digest")
     scheduler = approval.get("scheduler", {})
     for key in ("cluster", "account", "partition", "profile_sha256"):
@@ -103,7 +110,7 @@ def validate_proposal(approval, proposal, *, now=None):
             "Unapproved condition")
     require(len({digest(c) for c in conditions}) == len(conditions), "Duplicate condition")
     require(proposal.get("scheduler") == approval["scheduler"], "Wrong scheduler profile")
-    require(integer(proposal.get("gpus"), "proposal GPUs", 1) == 1, "Only one GPU is authorised by this contract")
+    require(integer(proposal.get("gpus"), "proposal GPUs") == (0 if approval.get("synthetic_cpu_only") is True else 1), "Proposal GPU scope mismatch")
     wall = integer(proposal.get("walltime_seconds"), "walltime", 1)
     require(wall <= approval["max_walltime_seconds"], "Walltime overflow")
     require(timestamp(now or utc_now()) + wall <= timestamp(approval["valid_until"]), "Allocation would exceed approval validity")
@@ -150,12 +157,14 @@ def bind_workload(approval, proposal, workload):
 def validate_profile(approval, profile):
     require(digest(profile) == approval["scheduler"]["profile_sha256"], "Unverified scheduler profile")
     require(profile.get("verified") is True and bool(profile.get("evidence_id")), "Scheduler evidence missing")
-    require(profile.get("ledger_locking_verified") is True, "Shared filesystem locking unverified")
+    probe = approval.get("synthetic_cpu_only") is True and profile.get("synthetic_capability_probe") is True
+    require(profile.get("ledger_locking_verified") is True or probe, "Shared filesystem locking unverified")
     for key in ("cluster", "account", "partition"):
         require(profile.get(key) == approval["scheduler"][key], f"Scheduler {key} mismatch")
     require(profile.get("ledger_path") == approval["ledger_path"], "All sessions must share one ledger")
     require(profile.get("gpu_tres_key") == "gres/gpu", "Unsupported GPU accounting representation")
-    require(profile.get("comment_query_verified") is True, "Submission-token recovery unverified")
+    probe = approval.get("synthetic_cpu_only") is True and profile.get("synthetic_capability_probe") is True
+    require(profile.get("comment_query_verified") is True or probe, "Submission-token recovery unverified")
 
 
 def assert_runtime_allocation(proposal, actual):

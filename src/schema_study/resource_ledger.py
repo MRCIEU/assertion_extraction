@@ -142,12 +142,12 @@ class ResourceLedger:
             record = records[0] if records else None
             if record:
                 entry["accounting"] = record
-                if record["requested_gpus"] != entry["proposal"]["gpus"]:
+                if (0 if self.approval.get("synthetic_cpu_only") is True and record["requested_gpus"] is None else record["requested_gpus"]) != entry["proposal"]["gpus"]:
                     issues.append("Requested GPU mismatch: " + execution_id)
                 if record["allocated_gpus"] not in (None, 0, entry["proposal"]["gpus"]):
                     issues.append("Allocated GPU mismatch: " + execution_id)
                 try:
-                    cost = allocated_cost(record, now=now)
+                    cost = allocated_cost(record, now=now, synthetic_cpu_only=self.approval.get("synthetic_cpu_only") is True)
                 except ResourceError as exc:
                     issues.append(str(exc) + ": " + execution_id)
                     continue
@@ -265,7 +265,8 @@ class ResourceLedger:
                        "max_total_input_tokens": "input_tokens", "max_total_output_tokens": "output_tokens",
                        "max_sequence_tokens": "max_sequence_tokens", "max_new_tokens": "max_output_tokens_per_request"}
             for c_key, d_key in mapping.items():
-                require(limits.get(c_key) == p[d_key], "C workload bound differs: " + c_key)
+                expected = p[d_key] + (p["target_tokens"] if c_key == "max_total_input_tokens" and p["training_examples"] else 0)
+                require(limits.get(c_key) == expected, "C workload bound differs: " + c_key)
             require(not entry.get("execution_manifest_sha256") or entry["execution_manifest_sha256"] == manifest_hash, "Cannot replace a bound manifest")
             entry["execution_manifest_sha256"] = manifest_hash
             self._event(data, "bind_execution_manifest", execution_id=execution_id, sha256=manifest_hash)

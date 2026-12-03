@@ -31,6 +31,6 @@ def stage4c_fields(proposal, reservation_token, approval):
             "repository_commit": proposal["identity"]["repository_commit"], "resource_identity": proposal["identity"],
             "expires_at": approval["valid_until"], "output_dir": proposal["output_destination"],
             "limits": {"max_requests": proposal["requests"], "max_examples": proposal["training_examples"],
-                       "max_steps": proposal["training_steps"], "max_total_input_tokens": proposal["input_tokens"],
+                       "max_steps": proposal["training_steps"], "max_total_input_tokens": proposal["input_tokens"] + (proposal["target_tokens"] if proposal["training_examples"] else 0),
                        "max_total_output_tokens": proposal["output_tokens"], "max_sequence_tokens": proposal["max_sequence_tokens"],
                        "max_new_tokens": proposal["max_output_tokens_per_request"]}}

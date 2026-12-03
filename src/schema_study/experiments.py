@@ -57,6 +57,14 @@ AUTHORISED_MODEL_EXECUTION_MODULES = (
     "production_inference.py",
     "production_assets.py",
     "production_dispatch.py",
+    # Import inventory only; MODEL_EXECUTION_ENABLED remains false.
+    "prepared_qwen.py",
+    "bp1_runtime.py",
+    "bp1_smoke.py",
+    "backend_control.py",
+    "selection_diagnostic.py",
+    "path_verification.py",
+    "adapter_numeric.py",
 )
 
 

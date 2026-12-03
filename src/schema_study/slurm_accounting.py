@@ -100,7 +100,7 @@ def parse_squeue(text, cluster):
     return rows
 
 
-def allocated_cost(row, *, now, settle_seconds=60):
+def allocated_cost(row, *, now, settle_seconds=60, synthetic_cpu_only=False):
     """None means delayed/incomplete accounting: keep the whole reservation."""
     require(row["restarts"] == 0, "Requeue detected; allocation history requires manual audit")
     if row["state"] not in TERMINAL or row["end"] is None:
@@ -113,6 +113,11 @@ def allocated_cost(row, *, now, settle_seconds=60):
         if row["state"] == "CANCELLED" and elapsed == 0 and gpus in (None, 0):
             return 0
         return None
+    if synthetic_cpu_only:
+        require(row["requested_gpus"] in (None, 0) and gpus in (None, 0), "GPU in CPU-only transaction")
+        require(bool(row["allocated_tres"]) and "cpu" in row["allocated_tres"], "Missing CPU allocation evidence")
+        require(row["end"] >= row["start"], "Invalid accounting interval")
+        return 0
     if gpus is None or gpus == 0:
         return None
     require(row["end"] >= row["start"], "Invalid accounting interval")
@@ -141,10 +146,11 @@ class SlurmAccounting:
         slurm_since = datetime.fromtimestamp(timestamp(since), timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
         cluster = self.profile["cluster"]
         fields = [f + ("%1000" if f in {"ReqTRES", "AllocTRES", "Comment"} else "%100") for f in FIELDS]
-        accounting = self.runner(["sacct", "--allocations", "--duplicates", "--noheader", "--parsable2",
+        executables = self.profile.get("scheduler_executables", {})
+        accounting = self.runner([executables.get("sacct", "sacct"), "--allocations", "--duplicates", "--noheader", "--parsable2",
                                   "--clusters", cluster, "--user", user, "--starttime", slurm_since,
                                   "--format", ",".join(fields)])
-        queue = self.runner(["squeue", "--noheader", "--local", "--user", user,
+        queue = self.runner([executables.get("squeue", "squeue"), "--noheader", "--local", "--user", user,
                              "--format=%i|%T|%k|%a|%P|%b"])
         return {"complete": True, "captured_at": utc_now(), "since": since, "cluster": cluster,
                 "accounting": parse_sacct(accounting), "queue": parse_squeue(queue, cluster)}

@@ -26,7 +26,9 @@ def main():
     require(Path(sys.executable).absolute() == Path(plan["python"]).absolute(), "Wrong Python environment")
     job_id = os.environ.get("SLURM_JOB_ID", "")
     require(job_id.isdigit(), "Slurm allocation required")
-    job = slurm_fields(subprocess.check_output(["scontrol","show","job",job_id,"-o"],text=True))
+    scheduler = refs["environment"]["scheduler_executables"]
+    require(Path(scheduler["scontrol"]).is_absolute(), "Explicit scheduler executable required")
+    job = slurm_fields(subprocess.check_output([scheduler["scontrol"],"show","job",job_id,"-o"],text=True))
     try:
         from schema_study.stage4_integrated_execution import integrate
     except ImportError as exc:
@@ -45,7 +47,7 @@ def main():
             for index in range(torch.cuda.device_count()):
                 prop = torch.cuda.get_device_properties(index)
                 devices.append({"name":prop.name,"memory_mib":prop.total_memory//(1024**2),"bf16_supported":prop.major>=8 and torch.cuda.is_bf16_supported()})
-        allocation_check(plan,job,dict(os.environ),devices)
+        bindings.validate_allocation(job,dict(os.environ),devices)
         rows = bindings.prepare_task()  # Stage 4A: frozen population and exact tokenisation.
         output = Path(plan["output_dir"])
         output.mkdir(parents=True,exist_ok=False)

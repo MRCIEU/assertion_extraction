@@ -23,7 +23,7 @@ def combine_manifests(task, tokens):
     measurements = tokens.get("items", [])
     require(len({r["item_id"] for r in measurements}) == len(measurements), "Duplicate token item")
     measured = {r["item_id"]: r for r in measurements}
-    units, all_items, conditions = [], [], set()
+    units, all_items, conditions = [], set(), set()
     expected_conditions = task.get("conditions", [])
     require(expected_conditions and len({digest(c) for c in expected_conditions}) == len(expected_conditions), "Invalid matrix")
     require(task.get("units"), "Empty workload")
@@ -46,7 +46,7 @@ def combine_manifests(task, tokens):
             item_id = item["item_id"]
             require(item_id in measured, "Missing measured token counts")
             require(item_id not in all_items, "Repeated item identity")
-            all_items.append(item_id)
+            all_items.add(item_id)
             condition = item["condition"]
             require(condition in expected_conditions, "Unexpected matrix condition")
             expected_kind = "training" if condition["setting"] == "sft_train" else "inference"

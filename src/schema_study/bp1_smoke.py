@@ -74,13 +74,14 @@ def execute_backend(plan, rows, bindings, output: Path):
                 require(len(results) == len(batch), "Backend omitted requests")
                 for row, result in zip(batch, results):
                     require(result["completion_tokens"] <= limits["max_new_tokens"], "Output bound exceeded")
-                    parsed = bindings.classify_output(row, result["raw"])
+                    complete = result.get("finish_reason") == "eos"
+                    parsed = bindings.classify_output(row, result["raw"], complete=complete)
                     require(type(parsed.get("format_valid")) is bool and type(parsed.get("category_valid")) is bool, "Stage 4A validity interface missing")
                     valid_format += parsed["format_valid"]
                     valid_category += parsed["category_valid"]
                     input_tokens += result["prompt_tokens"]
                     output_tokens += result["completion_tokens"]
-                    handle.write(json.dumps({"request_id":row["request_id"], **result, "validation":parsed})+"\n")
+                    handle.write(json.dumps({**bindings.prediction_metadata(row), **result, "validation":parsed, "status":parsed["status"], "prediction":parsed["prediction"], "execution_status":"completed", "output_complete":complete})+"\n")
                     handle.flush()
         elapsed = sum(b["seconds"] for b in batches)
         metrics.update({"requests":len(rows),"input_tokens":input_tokens,"output_tokens":output_tokens,"generation_seconds":elapsed,"requests_per_second":len(rows)/elapsed,"output_tokens_per_generation_second":output_tokens/elapsed,"format_valid_rate":valid_format/len(rows),"valid_category_prediction_rate":valid_category/len(rows),"batches":batches,"batch_slot_utilisation":len(rows)/(len(batches)*limits["micro_batch_size"]),"prefill_tokens_per_second":None,"decoding_tokens_per_second":None,"prefix_caching":{"status":"not_supported_by_this_transformers_path","measured":False}})

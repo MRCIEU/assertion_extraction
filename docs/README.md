@@ -22,3 +22,7 @@ Stage 4D 的独立资源规划接口见 [统一资源审批、预算和记账](r
 ## 并行语义评价准备（2026-12）
 
 [语义评价接口与方法核验](semantic_evaluation_preparation.md) 适用于 Stage 4A 的 post-prediction 测量准备。该协议不启动上文历史训练矩阵，也不继承旧 evaluator 训练/比较授权；资源统一交给 Stage 4D。
+
+## Stage 4I 集成
+
+[集成来源、显式 prompt 版本与执行边界](stage4_integration.zh.md)。完整历史已合并；GPU 执行仍要求独立审批与所有真实验收门槛。
