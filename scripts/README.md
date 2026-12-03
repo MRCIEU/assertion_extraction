@@ -12,3 +12,7 @@ Method: Jobs start with a cleared environment, an absolute interpreter, and the 
 | inspect_env.py | Confirms the job did not import the login environment |
 
 Requesting 8 CPUs on this site still allocates the partition default. The scripts do not change the effective batch size.
+
+## 模型无关的来源清单
+
+`prepare_semantic_inventory.py` 仅在获批存储建立文档/句子/mention/候选 passage 对应和去重 certainty 请求，不加载模型、不提交 GPU。输入合约、私有输出要求和 held-out 限制见 [语义评价准备](../docs/semantic_evaluation_preparation.md)。

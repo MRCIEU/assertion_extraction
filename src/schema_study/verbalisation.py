@@ -192,3 +192,83 @@ def _empty(label, condition: str, status: str) -> dict:
         "discussion_is_not_support": True,
         "residual_is_a_disjunction": False,
     }
+
+
+SCHEMA_VERBALISATION_VERSION = "schema_defined_assertion_v1"
+
+
+def verbalise_schema_assertion(argument_a: str, argument_b: str, output: dict, schema: dict) -> dict:
+    """Use one frozen rendering contract for reference and predicted assertions.
+
+    Templates must be explicitly accepted with the final schema. Never infer a
+    predicate meaning from an opaque label or fall back to a historical template.
+    External class definitions are metadata, never appended to source evidence.
+    """
+    import json
+    import string
+    from schema_study.semantic_evaluation import stable_hash
+
+    if set(output) != {"entity_a_type", "entity_b_type", "relations"}:
+        raise ValueError("Expected the Stage 4A joint output contract")
+    if schema.get("status") != "accepted" or not schema.get("schema_version"):
+        raise ValueError("An accepted, versioned schema is required")
+    if not isinstance(output["relations"], list) or len(output["relations"]) != len(set(output["relations"])):
+        raise ValueError("Relations must be a unique list")
+    for name in (argument_a, argument_b):
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Source entity surface identity required")
+    classes = schema["entity_categories"]
+    labels = (output["entity_a_type"], output["entity_b_type"])
+    if any(label not in classes for label in labels):
+        raise ValueError("Entity label outside schema")
+    base = {"version": SCHEMA_VERBALISATION_VERSION, "schema_hash": stable_hash(schema),
+            "source_evidence_augmented": False, "same_rules_for_reference_and_prediction": True}
+    if not output["relations"]:
+        return dict(base, status="no_positive_assertion", text=None, relations=[], category_statements=[])
+    names = {"a": json.dumps(argument_a, ensure_ascii=False), "b": json.dumps(argument_b, ensure_ascii=False)}
+    category_statements = []
+    for role, label in zip(("a", "b"), labels):
+        category = classes[label]
+        if not category.get("name") or not category.get("definition") or not category.get("definition_source"):
+            raise ValueError("Category definition/provenance missing")
+        kind = category.get("kind")
+        if kind not in {"biomedical", "generic", "operational_residual"}:
+            raise ValueError("Category kind required")
+        if kind == "generic":
+            text = None
+        elif kind == "operational_residual":
+            text = f'{names[role]} is assigned to the operational category "{category["name"]}" in this schema.'
+        else:
+            text = f'{names[role]} is classified as {category["name"]}.'
+        category_statements.append({"role": role, "label": label, "text": text,
+                                    "kind": kind, "definition": category["definition"],
+                                    "definition_source": category["definition_source"],
+                                    "evidence_basis": category.get("evidence_basis", "schema_classification"),
+                                    "source_expression_not_assumed": True,
+                                    "include_in_source_nli": kind == "biomedical"})
+    relations = []
+    for label in sorted(output["relations"]):
+        predicate = schema["predicates"].get(label)
+        if (not predicate or predicate.get("status") != "accepted" or not predicate.get("definition")
+                or not predicate.get("definition_source")):
+            raise ValueError("Predicate semantics/template not accepted")
+        template = predicate["template"]
+        fields = []
+        for _, field, format_spec, conversion in string.Formatter().parse(template):
+            if field is not None:
+                if field not in {"a", "b"} or format_spec or conversion:
+                    raise ValueError("Template permits only plain {a} and {b} fields")
+                fields.append(field)
+        if set(fields) != {"a", "b"}:
+            raise ValueError("Predicate must name both entity arguments")
+        relations.append({"label": label, "text": template.format(**names),
+                          "definition": predicate["definition"], "definition_source": predicate["definition_source"]})
+    biological_text = [c["text"] for c in category_statements if c["include_in_source_nli"]]
+    biological_text.extend(r["text"] for r in relations)
+    # Operational assignment statements stay in the ledger, outside biological
+    # source-support denominators. Their meaning is the schema's routing rule.
+    result = dict(base, status="verbalised", text=" ".join(biological_text),
+                  relations=relations, category_statements=category_statements)
+    result["assertion_hash"] = stable_hash({"schema_hash": base["schema_hash"], "text": result["text"],
+                                           "categories": category_statements, "version": SCHEMA_VERBALISATION_VERSION})
+    return result

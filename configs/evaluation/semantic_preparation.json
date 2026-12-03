@@ -1,0 +1,103 @@
+{
+  "protocol": "post_prediction_semantics_v1",
+  "verification_date": "2026-12-03",
+  "execution_enabled": false,
+  "resource_accounting_owner": "Stage4D_shared_accounting",
+  "certainty": {
+    "method": "pei_jurgens_2021_sentence_level",
+    "model_id": "pedropei/sentence-level-certainty",
+    "revision": "57bb19e0804a77689ca02f2b1d408d162413cdc2",
+    "output": "raw_single_regression_logit",
+    "annotation_scale": [
+      1,
+      6
+    ],
+    "activation": "none",
+    "max_length": 60,
+    "padding": "right_to_60",
+    "truncation": true,
+    "attention_mask": "omitted_as_in_official_predictor",
+    "input": "exact_sentence_text",
+    "implementation": "Jiaxin-Pei/certainty-estimator:predict_certainty.py",
+    "implementation_revision": "97a130cdb016039b402b27984276a61c92c9b5a6",
+    "implementation_sha256": "c0276b42db2a3a700641da60b50d67b3ac0ccec96adf7260974f6ee8e9a66d0d",
+    "execution_authorised": false
+  },
+  "directional_nli": {
+    "method": "dusek_kasner_2020_directional_nli_application",
+    "model_id": "FacebookAI/roberta-large-mnli",
+    "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+    "labels": [
+      "contradiction",
+      "neutral",
+      "entailment"
+    ],
+    "decision": "argmax_ties_unassessable",
+    "max_length": 512,
+    "truncation": false,
+    "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+    "execution_authorised": false,
+    "application_validated": false,
+    "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+  },
+  "atom_decomposition": {
+    "method": "dejl_2026_section_3_1",
+    "steps": [
+      "extract",
+      "revise_self_contained_atoms",
+      "filter_source_relevance",
+      "nli_graph",
+      "scc_coverage"
+    ],
+    "relevance_scale": [
+      1,
+      5
+    ],
+    "relevance_threshold": 3.5,
+    "relevance_query": "schema_independent_relationship_between_named_pair",
+    "source_summarisation": false,
+    "decomposer_model_revision": null,
+    "prompt_bundle_sha256": null,
+    "official_implementation": "not_located_in_verified_public_sources",
+    "execution_authorised": false,
+    "status": "awaiting_pinned_decomposition_implementation_and_approval"
+  },
+  "checkpoints": {
+    "certainty": {
+      "bytes": 439766281,
+      "weight_file": "pytorch_model.bin",
+      "sha256": "c8b62d7f768ca5547dcec284f79b9764882bb01bd52abee1b018cab058ed6537",
+      "code_licence": "MIT",
+      "checkpoint_licence": "not_declared_in_model_metadata",
+      "acquisition_authorised": false
+    },
+    "nli": {
+      "bytes": 1425698116,
+      "weight_file": "model.safetensors",
+      "sha256": "f4dbab1bceb16f9800f7b9a9c96b187d5400511b66982e4e845de920f69b89b5",
+      "checkpoint_licence": "MIT",
+      "reference_implementation_licence": "no_licence_file_located",
+      "acquisition_authorised": false
+    }
+  },
+  "localisation": {
+    "mode": "relation_independent",
+    "max_neighbour_sentences": 1,
+    "full_document_fallback": true,
+    "cooccurrence_is_support": false,
+    "locator_checkpoint_revision": null,
+    "status": "inventory_only_not_executed"
+  },
+  "restrictions": {
+    "new_evaluator_training": false,
+    "evaluator_benchmark": false,
+    "automatic_neural_execution": false,
+    "automatic_download": false,
+    "restricted_outputs_in_git": false,
+    "source_inventory_splits_default": [
+      "train",
+      "dev"
+    ],
+    "heldout_requires_upstream_acceptance": true
+  }
+}

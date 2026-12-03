@@ -19,3 +19,6 @@ DrugProt prior use for tuning is unconfirmed. Human review and the external API 
 新的 given-span 联合任务使用 [版本化接口规范](joint_task_interface_v1.zh.md)。该接口供独立的模型环境、执行、预算和语义评估分支接入；历史 RE 输入及主谓词 schema 保持原身份。真实 schema/候选/训练/预测产物必须从获批外部 manifest 读取。准备完成不代表 GPU 执行授权。
 
 Stage 4D 的独立资源规划接口见 [统一资源审批、预算和记账](resource_accounting.md)。历史实验矩阵不构成新任务的工作量或执行授权。
+## 并行语义评价准备（2026-12）
+
+[语义评价接口与方法核验](semantic_evaluation_preparation.md) 适用于 Stage 4A 的 post-prediction 测量准备。该协议不启动上文历史训练矩阵，也不继承旧 evaluator 训练/比较授权；资源统一交给 Stage 4D。

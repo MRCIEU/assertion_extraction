@@ -124,3 +124,146 @@ def validate_model_response(document: str, response: dict) -> dict:
             checked.append([start, end])
         findings.append({"spans": checked, "cross_sentence": bool(item.get("cross_sentence"))})
     return {"status": "findings", "findings": findings, "accepted": True, "n_findings": len(findings)}
+
+
+# Independent post-prediction preparation. Historical requests above remain
+# readable; the new inventory does not invoke their model/controller.
+INVENTORY_VERSION = "source_inventory_v1"
+LOCALISATION_VERSION = "pair_blind_source_localisation_v1"
+
+
+def prepare_source_inventory(document: dict, mentions: list[dict], candidates: list[dict], *,
+                             corpus: str, source_version: str) -> dict:
+    """Preserve all sentence/mention coordinates and retrieve possible passages.
+
+    Co-occurrence and shortest intervals are retrieval hints, never findings.
+    All mention occurrences are retained, with a full-document fallback even
+    when the relevant pair has no sentence-level co-occurrence.
+    """
+    from schema_study.sentences import segment_document, mention_sentences, SENTENCE_SEGMENTATION_VERSION
+    from schema_study.semantic_evaluation import stable_hash, cache_key
+
+    if not corpus or not source_version or not str(document.get("document_id", "")):
+        raise ValueError("Source identity required")
+    text = document["text"]
+    if not 0 <= document["title_char_end"] <= document["abstract_char_start"] <= len(text):
+        raise ValueError("Invalid section offsets")
+    doc_id = str(document["document_id"])
+    doc_key = stable_hash({"corpus": corpus, "source_version": source_version,
+                           "document_id": doc_id, "text": text})
+    sentences = []
+    for old in segment_document(document):
+        row = dict(old, source_version=source_version, corpus=corpus, document_key=doc_key,
+                   segmentation_version=SENTENCE_SEGMENTATION_VERSION)
+        row["sentence_id"] = stable_hash({"document_key": doc_key, "segmentation": SENTENCE_SEGMENTATION_VERSION,
+                                          "span": [row["char_start"], row["char_end"]]})
+        sentences.append(row)
+    indexed, mention_rows = {}, []
+    for mention in mentions:
+        if str(mention["document_id"]) != doc_id:
+            raise ValueError("Mention belongs to another document")
+        start, end = mention["char_start"], mention["char_end"]
+        if any(type(i) is not int for i in (start, end)) or not 0 <= start < end <= len(text):
+            raise ValueError("Invalid mention offset")
+        if text[start:end] != mention["text"]:
+            raise ValueError("Mention does not match original source slice")
+        mid = mention["mention_id"]
+        copied = dict(mention, sentence_ids=mention_sentences(mention, sentences), document_key=doc_key)
+        if mid in indexed:
+            if indexed[mid] != copied:
+                raise ValueError("Conflicting duplicate mention")
+            continue
+        indexed[mid] = copied
+        mention_rows.append(copied)
+    sentence_positions = {s["sentence_id"]: i for i, s in enumerate(sentences)}
+    candidate_rows, seen_candidates = [], set()
+    for candidate in sorted(candidates, key=lambda c: c["candidate_id"]):
+        cid = candidate["candidate_id"]
+        if cid in seen_candidates or str(candidate["document_id"]) != doc_id:
+            raise ValueError("Duplicate or foreign candidate")
+        seen_candidates.add(cid)
+        left, right = list(candidate["mention_ids_1"]), list(candidate["mention_ids_2"])
+        missing = [mid for mid in left + right if mid not in indexed]
+        left_s = {sid for mid in left if mid in indexed for sid in indexed[mid]["sentence_ids"]}
+        right_s = {sid for mid in right if mid in indexed for sid in indexed[mid]["sentence_ids"]}
+        windows = set()
+        for sid in left_s & right_s:
+            i = sentence_positions[sid]
+            windows.add((i, i))
+        if left_s and right_s:
+            pairs = [(min(sentence_positions[a], sentence_positions[b]), max(sentence_positions[a], sentence_positions[b]))
+                     for a in left_s for b in right_s]
+            shortest = min(b - a for a, b in pairs)
+            windows.update(pair for pair in pairs if pair[1] - pair[0] == shortest)
+            # Fixed one-neighbour expansion supplies local context without
+            # selecting by a gold/predicted predicate or an evaluator score.
+            windows.update((max(0, a - 1), min(len(sentences) - 1, b + 1)) for a, b in list(windows))
+        proposals = []
+        for a, b in sorted(windows):
+            start, end = sentences[a]["char_start"], sentences[b]["char_end"]
+            proposals.append({"spans": [[start, end]], "sentence_ids": [s["sentence_id"] for s in sentences[a:b+1]],
+                              "kind": "single_sentence" if a == b else "multi_sentence",
+                              "status": "potential_passage_not_verified_evidence"})
+        identity = {"document_key": doc_key, "mention_ids_1": sorted(left), "mention_ids_2": sorted(right)}
+        candidate_rows.append({"candidate_id": cid, "document_id": doc_id, "document_key": doc_key,
+                               "source_version": source_version, "split": document["split"],
+                               "mention_ids_1": left, "mention_ids_2": right,
+                               "missing_mention_ids": missing, "potential_passages": proposals,
+                               "retrieval_status": "unavailable_mentions" if missing or not left_s or not right_s else
+                               "ambiguous_multiple_passages" if len(proposals) > 1 else "potential_passage",
+                               "finding_status": "not_localised", "cooccurrence_is_support": False,
+                               "full_document_span": [0, len(text)],
+                               "localisation_cache_key": cache_key("source_localisation", identity,
+                                                                    {"version": LOCALISATION_VERSION,
+                                                                     "sentence_version": SENTENCE_SEGMENTATION_VERSION})})
+    return {"document_key": doc_key, "sentences": sentences, "mentions": mention_rows,
+            "candidates": candidate_rows, "source_version": source_version,
+            "version": INVENTORY_VERSION, "research_outputs_require_approved_storage": True}
+
+
+def accept_localised_finding(document: dict, candidate: dict, response: dict, *, method_revision: str) -> dict:
+    """Validate externally located evidence with exact, separate quotations.
+
+    No entailment decision is made here. A valid span can still be unrelated,
+    contradictory or ambiguous. A future approved locator must report those
+    states without using schema-specific predictions to define the denominator.
+    """
+    from schema_study.semantic_evaluation import stable_hash
+    from schema_study.sentences import segment_document
+
+    if not method_revision or str(document["document_id"]) != str(candidate["document_id"]):
+        raise ValueError("Localisation provenance/document mismatch")
+    status = response.get("status")
+    base = {"candidate_id": candidate["candidate_id"], "document_id": str(document["document_id"]),
+            "source_version": candidate["source_version"], "document_text_hash": stable_hash(document["text"]),
+            "method_revision": method_revision, "semantic_support_verified": False}
+    if status in {"ambiguous", "unavailable", "not_found"}:
+        if response.get("spans"):
+            raise ValueError("Unresolved localisation cannot contain accepted spans")
+        return dict(base, status=status, finding_id=None, spans=[])
+    if status != "located":
+        raise ValueError("Unknown localisation status")
+    spans = response.get("spans", [])
+    if not spans:
+        raise ValueError("A located finding needs spans")
+    checked = []
+    for row in spans:
+        start, end = row.get("start"), row.get("end")
+        if any(type(i) is not int for i in (start, end)) or not 0 <= start < end <= len(document["text"]):
+            raise ValueError("Invalid localisation offsets")
+        if row.get("quotation") != document["text"][start:end]:
+            raise ValueError("Quotation must equal the original source slice")
+        checked.append([start, end])
+    checked.sort()
+    if any(a[1] > b[0] for a, b in zip(checked, checked[1:])):
+        raise ValueError("Overlapping or repeated finding spans")
+    source_sents = segment_document(document)
+    touched = [s for s in source_sents if any(a < s["char_end"] and b > s["char_start"] for a, b in checked)]
+    if not touched:
+        raise ValueError("Finding has no sentence correspondence")
+    identity = {"source_version": candidate["source_version"], "document_text_hash": stable_hash(document["text"]),
+                "document_id": str(document["document_id"]), "candidate_id": candidate["candidate_id"], "spans": checked}
+    return dict(base, finding_id=stable_hash(identity), spans=checked,
+                status="single_sentence" if len(touched) == 1 else "multi_sentence",
+                sentence_spans=[[s["char_start"], s["char_end"]] for s in touched],
+                certainty_link="sentence_scores_only_no_automatic_relation_aggregation")
