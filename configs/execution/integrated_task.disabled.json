@@ -1,0 +1,38 @@
+{
+  "version": "integrated-task-v1",
+  "accepted": false,
+  "synthetic": true,
+  "population_id": "UNSET",
+  "prompt_version": "joint-inferable/2.0.0",
+  "conditions": [
+    "E0/P0",
+    "E2/P3",
+    "E3/P2",
+    "E5/P3"
+  ],
+  "blockers": [
+    "bind approved private artifacts",
+    "verify ledger mutation safety",
+    "obtain specific researcher resource approval"
+  ],
+  "schema": {
+    "path": "/UNSET/schema.json",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rows": {
+    "path": "/UNSET/rows.json",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "resource_profile": {
+    "path": "/UNSET/resource_profile.json",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "resource_workload": {
+    "path": "/UNSET/resource_workload.json",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "resource_proposal": {
+    "path": "/UNSET/resource_proposal.json",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

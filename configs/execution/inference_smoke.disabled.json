@@ -59,5 +59,6 @@
     "Disabled synthetic template, not an approval.",
     "Resolve Stage 4A/B/D interfaces and verify a private BP1 resource profile before proposing execution.",
     "One fixed setting, no retries, sweep, resume or escalation."
-  ]
+  ],
+  "git_executable": "/UNSET/git"
 }
