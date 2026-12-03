@@ -19,7 +19,7 @@ def ledger_record(request,reference,result,execution,entity_labels,predicate_lab
     require(finish is not None or status!="completed","Completed backend result needs actual finish reason")
     row=prediction_record(request,reference,result.get("raw"),execution,entity_labels,predicate_labels,
                           execution_status=status,complete=finish=="eos",input_tokens=result.get("prompt_tokens"),output_tokens=result.get("completion_tokens"))
-    return {**row,"finish_reason":finish,"runtime_error_code":result.get("error_code"),"automatic_retry":False}
+    return {**row,"generated_ids":result.get("generated_ids"),"eos_token_ids":result.get("eos_token_ids"),"finish_reason":finish,"runtime_error_code":result.get("error_code"),"automatic_retry":False}
 
 
 def completeness(references,predictions,*,entity_labels,predicate_labels,expected_execution):

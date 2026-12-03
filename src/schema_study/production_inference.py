@@ -200,12 +200,14 @@ def transformers_generate(model, tokenizer, prompts: list[str], max_new_tokens: 
             text = tokenizer.decode(produced, skip_special_tokens=True)
             samples_out.append({
                 "raw": text,
+                "generated_ids": produced,
                 "finish_reason": reason,
                 "completion_tokens": len(produced),
                 "prompt_tokens": prompt_lengths[index],
             })
         rows.append({
             "raw": samples_out[0]["raw"] if samples_out else "",
+            "generated_ids": samples_out[0]["generated_ids"] if samples_out else [],
             "labels": None,
             "parsed": None,
             "samples": samples_out,
@@ -322,7 +324,7 @@ def candidate_scores(requests, completed=None, backend=None, ledger=None) -> dic
     return _run("candidate_scoring", requests, completed or {}, generate, ledger)
 
 
-def transformers_generate_tokens(model, tokenizer, rows, *, max_sequence_tokens, prefix=None, cache_identity=None):
+def transformers_generate_tokens(model, tokenizer, rows, *, max_sequence_tokens, prefix=None, cache_identity=None, timings=None):
     """Opt-in profiling extension of the existing Transformers backend.
 
     The caller owns the existing allocation/approval gates. Stage 4P never calls
@@ -341,7 +343,11 @@ def transformers_generate_tokens(model, tokenizer, rows, *, max_sequence_tokens,
     if prefix is not None:
         if len(rows) != 1:
             raise ValueError('Prefix-cache batch expansion is not enabled')
-        kwargs['past_key_values'] = prefix.fork(rows[0]['input_ids'], cache_identity, model)
+        if timings is None:
+            kwargs['past_key_values'] = prefix.fork(rows[0]['input_ids'], cache_identity, model)
+        else:
+            with timings.phase('cache_copy'):
+                kwargs['past_key_values'] = prefix.fork(rows[0]['input_ids'], cache_identity, model)
         # Supply full prompt and full mask. GenerationMixin removes exactly the
         # cached prefix and derives absolute cache_position and RoPE positions.
     with torch.inference_mode():

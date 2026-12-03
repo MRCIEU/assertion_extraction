@@ -74,7 +74,11 @@ def manifest_check(plan: dict, *, execute=False):
         require(limits["micro_batch_size"] > 0, "Micro-batch required")
     if plan["mode"].startswith("inference"):
         require(limits["max_requests"] > 0 and limits["max_new_tokens"] > 0, "Inference bounds required")
-        require(limits["max_total_output_tokens"] >= limits["max_requests"] * limits["max_new_tokens"], "Worst-case output must fit token bound")
+        builds = limits.get("prefix_build_requests", 0)
+        require(type(builds) is int and 0 <= builds < limits["max_requests"], "Invalid explicit prefix-build count")
+        if builds:
+            require(plan.get("production_contract") == "production-wave-v1", "Prefix builds require the bounded production contract")
+        require(limits["max_total_output_tokens"] >= (limits["max_requests"]-builds) * limits["max_new_tokens"], "Worst-case output must fit token bound")
         require(limits["max_steps"] == limits["max_examples"] == 0, "Training forbidden in inference")
     if plan["mode"].startswith("lora"):
         require(limits["max_steps"] > 0 and limits["max_examples"] > 0, "Training bounds required")

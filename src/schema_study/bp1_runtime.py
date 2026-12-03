@@ -8,8 +8,9 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import time
 
-from schema_study.bp1_execution import ExecutionBlocked, allocation_check, digest, file_checks, manifest_check, require, slurm_fields
+from schema_study.bp1_execution import ExecutionBlocked, allocation_check, digest, file_checks, manifest_check, require, slurm_fields, time_seconds
 
 
 def main():
@@ -33,6 +34,7 @@ def main():
         from schema_study.stage4_integrated_execution import integrate
     except ImportError as exc:
         raise ExecutionBlocked("Stage 4A/B/D integration is absent; no model loading allowed") from exc
+    allocation_deadline = time.monotonic() + max(0, time_seconds(job["TimeLimit"]) - time_seconds(job["RunTime"]))
     bindings = integrate(plan,refs)
     # The only budget interface: atomically claim an EXISTING Stage 4D reservation.
     # The context must retain failed/interrupted allocations for later sacct settlement.
@@ -58,6 +60,9 @@ def main():
         signal.signal(signal.SIGUSR1,stop)
         if plan["mode"] == "cpu_prepare":
             bindings.cpu_prepare(output)
+        elif 'production_wave' in bindings.task:
+            from schema_study.production_execution import execute_wave
+            execute_wave(bindings, rows, output, allocation_deadline=allocation_deadline)
         else:
             from schema_study.bp1_smoke import execute_backend
             execute_backend(plan,rows,bindings,output)

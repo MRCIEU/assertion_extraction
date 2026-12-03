@@ -37,6 +37,8 @@ class IntegratedBinding:
         self.plan, self.refs = plan, refs
         require(plan["git_executable"] == refs["environment"]["scheduler_executables"]["git"], "Git executable differs from environment")
         self.task = refs['task']
+        if plan['limits'].get('prefix_build_requests', 0):
+            require('production_wave' in self.task, 'Explicit prefix builds need the production task validator')
         require(self.task.get('version') == 'integrated-task-v1', 'Integrated task contract absent')
         require(self.task.get('accepted') is True, 'Task preparation not accepted')
         self.profile = read_bound(self.task['resource_profile'])
@@ -104,6 +106,9 @@ class IntegratedBinding:
 
     def prepare_task(self):
         require(self.claimed and self.assets_validated and self.allocation_validated, 'Allocation gates incomplete')
+        if 'production_wave' in self.task:
+            from schema_study.production_execution import prepare_wave
+            return prepare_wave(self)
         from schema_study.prepared_qwen import render_tokens
         from schema_study.bp1_smoke import check_population
         rows = read_bound(self.task['rows'])
@@ -144,12 +149,21 @@ class IntegratedBinding:
         self.task_validated = True
         return rows
 
-    def load_assets(self, *, training):
+    def load_assets(self, *, training, formal_adapter=None):
         require(all((self.claimed,self.assets_validated,self.allocation_validated,self.task_validated)), 'Mandatory gates incomplete')
         require(not self.loaded, 'One model load per allocation; no implicit retry')
         require(training == self.plan['mode'].startswith('lora'), 'Backend mode changed')
         require(self.plan['resources']['gpus'] == 1, 'Neural loading prohibited in CPU preparation')
-        require(self.proposal['identity']['adapter'] == 'none' or training, 'SFT evaluation requires a separately approved adapter binding')
+        if formal_adapter is not None:
+            require(not training, 'Formal evaluation adapter cannot enter training')
+            from schema_study.formal_acceptance import validate_formal_adapter
+            adapter_manifest = read_bound(formal_adapter['manifest'])
+            expected = formal_adapter['expected_identity']
+            require(expected['base_model'] == self.refs['model']['model_id'] and expected['base_revision'] == self.refs['model']['revision'], 'Adapter belongs to another base')
+            adapter_sha = validate_formal_adapter(adapter_manifest, expected, formal_adapter['root'])
+            require(adapter_sha == self.proposal['identity']['adapter'], 'Actual approved adapter differs')
+        else:
+            require(self.proposal['identity']['adapter'] == 'none' or training, 'SFT evaluation requires a separately approved adapter binding')
         # Asset hashing/token checks may take time after the one-time claim.
         # Recheck grant lifetime immediately before the irreversible model load.
         validate_approval(self.refs['approval'])
@@ -161,6 +175,9 @@ class IntegratedBinding:
         if training:
             from schema_study.production_lora import attach_lora
             attach_lora(model)
+        if formal_adapter is not None:
+            from schema_study.formal_acceptance import load_accepted_adapter
+            model = load_accepted_adapter(self, model, adapter_manifest, expected, formal_adapter['root'])
         return model, self.tokenizer
 
     def classify_output(self, row, raw, *, complete=True):
