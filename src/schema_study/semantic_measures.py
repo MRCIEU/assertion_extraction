@@ -7,7 +7,9 @@ claim is true.
 
 from __future__ import annotations
 
-from schema_study.records import digest_mapping
+# Keep pure measurement definitions usable without the tabular/neural stack.
+# Historical programme constants below are not execution authorisation for the
+# isolated semantic preparation protocol in semantic_evaluation.py.
 
 MEASUREMENT_VERSION = "semantic_measures_v1"
 CERTAINTY_ESTIMATOR = {
@@ -301,7 +303,11 @@ def measurement_identifier(record: dict) -> str:
     missing = [field for field in fields if field not in record]
     if missing:
         raise KeyError(", ".join(missing))
-    return digest_mapping({field: record[field] for field in fields})
+    import hashlib
+    import json
+
+    payload = json.dumps({field: record[field] for field in fields}, ensure_ascii=False, sort_keys=True, default=str)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def loss_decomposition(native_gold, coarse_gold, predicted, *, validated_proportion: bool) -> dict:
