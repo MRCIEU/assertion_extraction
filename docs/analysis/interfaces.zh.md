@@ -29,7 +29,7 @@ PYTHONPATH=src python -m unittest discover -s tests -p 'test_scientific_analysis
 
 ## Certainty contract
 
-`certainty_population` 接受最终 correspondence 连接后的行，每个 candidate/setting 一行；包括 dataset、document_id、candidate_id、source_finding_id、correspondence_identity、condition、learning_setting、gold_positive、sentence_ids、localisation_status、certainty、truncated、existence_correct、predicate_correct、strict_correct。多个 finding 必须保留多行以触发不唯一排除，而非先挑选其中一个。成功与失败都必须保留；三个 binary outcome 按 gold positive 定义由已接受任务标签导出，不能把 parsing failure 当合法 negative。
+`certainty_outcome_rows` 将完整候选的已绑定 correspondence 与现有评分器逐候选结果连接，输出三种 binary outcome；无定位也必须显式保留 unavailable 行。`certainty_population` 接受最终 correspondence 连接后的行，每个 candidate/setting 一行；包括 dataset、document_id、candidate_id、source_finding_id、correspondence_identity、condition、learning_setting、gold_positive、sentence_ids、localisation_status、certainty、truncated、existence_correct、predicate_correct、strict_correct。多个 finding 必须保留多行以触发不唯一排除，而非先挑选其中一个。成功与失败都必须保留；三个 binary outcome 按 gold positive 定义由已接受任务标签导出，不能把 parsing failure 当合法 negative。
 
 函数返回原总体、eligible candidate 数和排除原因。`certainty_curves` 按固定 bins 输出描述数据；`fit_certainty_association` 仅显式调用才拟合一个语料，默认管线不会启动回归。样本不足或不可估计须保留状态，不以零系数替代。
 

@@ -151,7 +151,8 @@ def plot(rows, spec, output, *, synthetic=False):
         for yi in range(len(ys)):
             for xi in range(len(xs)):
                 value = data[yi, xi]
-                ax.text(xi, yi, 'NA' if np.isnan(value) else f'{value:.2f}', ha='center', va='center', fontsize=7)
+                color = 'black' if np.isnan(value) or spec.get('difference') or value >= .6 else 'white'
+                ax.text(xi, yi, 'NA' if np.isnan(value) else f'{value:.2f}', ha='center', va='center', fontsize=7, color=color)
         omitted = int(np.isnan(data).sum())
     elif kind in ('scatter', 'lines', 'bars'):
         groups = sorted({str(r.get(spec.get('group'), 'all')) for r in rows})
@@ -180,6 +181,7 @@ def plot(rows, spec, output, *, synthetic=False):
         fig.text(.5, .015, 'SYNTHETIC FIXTURE — NOT SCIENTIFIC RESULTS', ha='center', color='#a32121', weight='bold', fontsize=8)
     elif omitted:
         fig.text(.5, .015, f'Unavailable observations/cells: {omitted}; NA is not zero', ha='center', fontsize=8)
+    fig.tight_layout(rect=[0, .075, 1, 1])
     output = Path(output); output.parent.mkdir(parents=True, exist_ok=True)
     for ext in ('png', 'pdf'):
         fig.savefig(output.with_suffix('.'+ext), dpi=180)
@@ -200,13 +202,23 @@ def synthetic_gallery(output):
         rows = [{**r, 'value': None if r['value'] is None else r['value']-.4} for r in cells] if difference else cells
         reports.append(plot(rows, dict(kind='heatmap', x='P', y='E', value='value', x_order=p, y_order=e,
                                        title=title, difference=difference), output/name, synthetic=True))
-    fixtures = [dict(x=i/5, y=(i+1)/6, role=role) for role in ('reference','prediction') for i in range(1,5)]
-    for name, title, kind in (
-        ('reference_prediction', 'Reference versus predicted semantic measurements', 'scatter'),
-        ('certainty_recall', 'Certainty-dependent extraction recall', 'lines'),
-        ('f1_completeness', 'F1 versus retained-information coverage', 'scatter'),
-        ('corpus_comparison', 'BioRED versus BC8 matched condition estimates', 'scatter')):
-        reports.append(plot(fixtures, dict(kind=kind, x='x', y='y', group='role', title=title), output/name, synthetic=True))
+    configurations = [
+        ('reference_prediction', 'Reference versus predicted semantic measurements', 'scatter',
+         'Reference score', 'Prediction score', ('support', 'completeness')),
+        ('certainty_recall', 'Certainty-dependent extraction recall', 'lines',
+         'Source sentence certainty', 'Relation existence recall', ('zero-shot', 'SFT')),
+        ('f1_completeness', 'Classification and information retention', 'scatter',
+         'Common-space strict typed F1', 'Overall retained-information coverage', ('BioRED', 'BC8')),
+        ('corpus_comparison', 'Matched corpus comparison', 'scatter',
+         'BioRED common-space strict typed F1', 'BC8 common-space strict typed F1', ('zero-shot', 'SFT')),
+    ]
+    for name, title, kind, xlabel, ylabel, groups in configurations:
+        fixtures = [dict(x=float(i+1) if name == 'certainty_recall' else (i+1)/6,
+                         y=(i+1)/7+g*.05, group=group)
+                    for g, group in enumerate(groups) for i in range(5)]
+        reports.append(plot(fixtures, dict(kind=kind, x='x', y='y', group='group',
+                                          x_label=xlabel, y_label=ylabel, title=title),
+                            output/name, synthetic=True))
     dump(output/'SYNTHETIC_ONLY.json', {'purpose': 'rendering_regression_not_empirical_evidence', 'figures': reports})
     return reports
 

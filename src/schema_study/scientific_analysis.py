@@ -255,3 +255,36 @@ def document_metric_blocks(cells, schema, *, target_entity, target_predicate):
             preds = [by_pred[r['request_id']] for r in refs if r['request_id'] in by_pred]
             output[identity(doc)][name] = evaluate_cell(refs, preds, schema, run_state='complete')['metrics']
     return dict(output)
+
+
+def certainty_outcome_rows(references, predictions, schema, *, setting, correspondences):
+    """Join accepted source localisation to outcomes from the existing scorer.
+
+    correspondences[candidate_id] is a list, preserving multiple findings rather
+    than silently choosing one. Empty/unavailable localisation must be supplied
+    as an explicit unavailable row so selection coverage retains its denominator.
+    Ledger bindings must first pass analysis_rows.
+    """
+    if setting not in SETTINGS or any(r['condition'] != 'E2/P3' for r in references):
+        raise ValueError('Certainty primary outcomes require E2/P3 and a known setting')
+    if set(correspondences) != {r['candidate_id'] for r in references}:
+        raise ValueError('Correspondence must retain the full candidate population')
+    preds = unique(predictions, 'request_id')
+    if set(preds) - set(unique(references, 'request_id')):
+        raise ValueError('Prediction outside fixed certainty population')
+    output = []
+    for ref in references:
+        links = correspondences[ref['candidate_id']]
+        if not links:
+            raise ValueError('Unavailable localisation requires an explicit row')
+        pred = [preds[ref['request_id']]] if ref['request_id'] in preds else []
+        scores = evaluate_cell([ref], pred, schema, run_state='complete')['metrics']
+        for link in links:
+            if link.get('reference_identity') != identity(ref) or not link.get('correspondence_identity'):
+                raise ValueError('Unbound certainty correspondence')
+            output.append({**link, **{k: ref[k] for k in ('dataset','document_id','candidate_id','condition')},
+                'learning_setting': setting, 'gold_positive': bool(ref['target']['relations']),
+                'existence_correct': int(scores['relation_existence']['micro']['tp'] == 1),
+                'predicate_correct': int(scores['relation_exact_accuracy'] == 1),
+                'strict_correct': int(scores['relation_exact_accuracy'] == 1 and scores['pair_typing_accuracy'] == 1)})
+    return output

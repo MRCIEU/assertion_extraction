@@ -8,7 +8,7 @@ from pathlib import Path
 from schema_study.joint_contract import EXECUTION_FIELDS, identity
 from schema_study.scientific_analysis import (
     analysis_rows, evaluate_cell, planned_matrix, mapped_cell, shared_targets,
-    semantic_summary, document_metric_blocks)
+    semantic_summary, document_metric_blocks, certainty_outcome_rows)
 from schema_study.scientific_statistics import (
     primary_comparisons, pooled_f1, paired_document_contrast, paired_randomisation,
     holm_family, certainty_population, certainty_curves, fit_certainty_association,
@@ -78,6 +78,20 @@ class AnalysisContractTest(unittest.TestCase):
         m = evaluate_cell(rr, pp, s, run_state='complete')['metrics']
         self.assertIsNone(m['entity_argument']); self.assertIsNone(m['document_entity'])
         self.assertIsNone(m['pair_typing_accuracy']); self.assertEqual(m['strict_typed_assertions']['tp'], 1)
+
+    def test_integrated_strata_and_certainty_outcomes(self):
+        s, r, c, p, e = fixture()
+        metrics = evaluate_cell(r, p, s, run_state='complete', candidates=c)['metrics']
+        self.assertIsNone(metrics['typing_strata']['typing']['native:CellLine']['accuracy'])
+        links = {ref['candidate_id']: [dict(reference_identity=identity(ref), correspondence_identity='SYNTHETIC',
+                 source_finding_id='SYNTHETIC-f', sentence_ids=['s'], localisation_status='single_sentence',
+                 certainty=4., truncated=False)] for ref in r}
+        outputs = certainty_outcome_rows(r, p, s, setting='zero_shot', correspondences=links)
+        self.assertEqual(outputs[0]['strict_correct'], 1)
+        failed = certainty_outcome_rows(r, [], s, setting='zero_shot', correspondences=links)
+        self.assertEqual(failed[0]['existence_correct'], 0)
+        self.assertEqual(failed[0]['strict_correct'], 0)
+        self.assertEqual(len(failed), len(r))
 
     def test_common_space_deduplicates_and_pairs_exactly(self):
         s, r, c, p, e = fixture()
