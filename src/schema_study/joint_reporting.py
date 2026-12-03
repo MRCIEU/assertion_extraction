@@ -85,9 +85,15 @@ def run(root,build,previous,repo,commit):
     checks=[]
     def save(fig,name):
         fig.tight_layout();fig.canvas.draw();renderer=fig.canvas.get_renderer();bounds=fig.bbox
-        outside=[]
+        outside=[];undrawn_tick_labels=set()
+        for ax in fig.axes:
+            for axis in (ax.xaxis,ax.yaxis):
+                lo,hi=sorted(axis.get_view_interval())
+                for tick in axis.get_major_ticks()+axis.get_minor_ticks():
+                    if not ax.axison or not axis.get_visible() or not lo<=tick.get_loc()<=hi:
+                        undrawn_tick_labels.update((id(tick.label1),id(tick.label2)))
         for text in fig.findobj(matplotlib.text.Text):
-            if not text.get_visible() or not text.get_text():continue
+            if id(text) in undrawn_tick_labels or not text.get_visible() or not text.get_text():continue
             box=text.get_window_extent(renderer)
             if box.x0<bounds.x0-2 or box.y0<bounds.y0-2 or box.x1>bounds.x1+2 or box.y1>bounds.y1+2:outside.append(text.get_text())
         for ext in ('png','pdf'):fig.savefig(figures/(name+'.'+ext),dpi=150,bbox_inches='tight')
@@ -135,7 +141,7 @@ def run(root,build,previous,repo,commit):
     names=[r['label'].replace('GeneOrGeneProduct — ','').replace('Other or unresolved GeneOrGeneProduct','Residual') for r in gene]
     for ax,key in zip(axes,['concepts','candidate_arguments']):ax.bar(names,[r[key] for r in gene]);ax.set_ylabel(key);ax.tick_params(axis='x',rotation=15)
     save(fig,'08_gene_coverage')
-    write_json(root/'figure_qa.json',{'method':'Matplotlib text-bound checks, PNG decode integrity, PDF header checks; figures remain on BP1','figures':checks})
+    write_json(root/'figure_qa.json',{'method':'Matplotlib rendered-text bounds (unused out-of-view locator ticks excluded), PNG decode integrity, PDF header checks; figures remain on BP1','figures':checks})
     if any(x['text_outside_canvas'] or not x['pdf_header'] for x in checks):raise ValueError('Figure layout or integrity issue')
     report=[]
     def section(title,text):report.extend(['\n'+title+'\n',text+'\n'])
