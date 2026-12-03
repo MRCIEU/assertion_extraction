@@ -61,3 +61,5 @@ Manifest 含 `population_id`, `dataset_releases`, `source_files` SHA、`selectio
 ## 实现入口与集成验证
 
 `python -m schema_study.joint_schema_build` 构造训练参照候选，`scripts/prepare_joint_task.py freeze|prepare` 发布冻结 schema 与数据，`scripts/evaluate_joint_task.py` 在固定条件下做 CPU 评价。通用模块 `closed_entity_schema`, `joint_contract`, `joint_preparation`, `joint_evaluation`, `joint_reporting` 不加载神经模型。`joint_contract.prediction_record` 校验 rendered prompt/reference 对应并绑定执行身份；4B/4C 提供实际 tokenizer/模型/adapter/decoding/resource 字段。4D 读取 task manifest、逐条件字符长度和实际样例数，再使用 4B tokenizer 做精确工作量计算。所有真实文件位置通过外部 manifest 传递，不能把本文的文件名当作完成状态。
+
+`joint_validation.validate` 在 CPU 分配中逐条核对完整上下文、词表、gold 映射、prompt hash、SFT prefix、所有 E×P 总体与原始资源 SHA，并重新构造训练 local certificates 以验证确定性。`real_data_validation.json` 是真实产物校验结果；synthetic 测试结果不能替代它。执行消费者还需检查自己的分配、批准和预算合同。
