@@ -16,7 +16,7 @@ class ResourceRuntimeBinding:
         self.user = user
 
     def claim_existing_reservation(self, manifest_sha256, job_id):
-        snapshot = self.accounting.snapshot(since=self.since, user=self.user)
+        snapshot = self.accounting.snapshot(since=self.ledger.accounting_since(), user=self.user)
         return self.ledger.claim_existing_reservation(self.execution_id, manifest_sha256, job_id, snapshot)
 
 

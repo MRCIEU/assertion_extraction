@@ -59,27 +59,163 @@ class ResourceLedger:
             if os.path.exists(name):
                 os.unlink(name)
 
+    def _marker(self, suffix):
+        return self.path.with_name(self.path.name + '.v21-' + suffix)
+
     def _load(self):
         try:
+            require(not self.path.is_symlink(), "Symlinked ledger")
             data = json.loads(self.path.read_text())
         except (OSError, ValueError) as exc:
             raise ResourceError("Ledger missing/unreadable; do not recreate or submit") from exc
-        require(data.get("version") == "resource-ledger-v2" and data.get("locking_protocol") == PROTOCOL,
-                "Invalid ledger version/protocol; explicit migration required")
-        require(data.get("approval_sha256") == digest(self.approval), "Approval changed; explicit migration required")
-        require(data.get("project_id") == self.approval["project_id"] and data.get("budget_id") == self.approval["budget_id"],
-                "Wrong project budget")
-        require(isinstance(data.get("entries"), dict) and isinstance(data.get("events"), list), "Corrupt ledger")
-        for key, entry in data["entries"].items():
-            require(key == entry["proposal"]["execution_id"], "Corrupt execution identity")
-            require(key == digest({k: v for k, v in entry["proposal"].items() if k != "execution_id"}), "Corrupt proposal digest")
-            bind_workload(self.approval, entry["proposal"], self.workload)
-            require(entry["state"] in OPEN | {"settled", "released"}, "Unknown ledger state")
-            require(entry["reserved_gpu_seconds"] == entry["proposal"]["gpus"] * entry["proposal"]["walltime_seconds"],
-                    "Corrupt reservation")
-            if entry["state"] == "settled":
-                require(type(entry.get("actual_gpu_seconds")) is int and entry["actual_gpu_seconds"] >= 0, "Missing settled usage")
+        if data.get('version') == 'resource-ledger-v2':
+            require(not self._marker('intent.json').exists() and not self._marker('committed.json').exists(),
+                    'Migration pending or rollback detected; explicit migration recovery required')
+        elif data.get('version') == 'resource-ledger-v2.1':
+            require(self._marker('committed.json').is_file(), 'Migration commit not durable; recover migration first')
+            committed = json.loads(self._marker('committed.json').read_text())
+            require(committed == data['migration'], 'Migration receipt differs')
+            snapshot = self._marker('snapshot.json')
+            require(snapshot.is_file() and not snapshot.is_symlink()
+                    and hashlib.sha256(snapshot.read_bytes()).hexdigest() == committed['original_sha256'], 'Migration snapshot missing/corrupt')
+            require(digest(data['migration_approval']) == committed['migration_approval_sha256']
+                    and digest(data['project_approval']) == committed['project_approval_sha256'], 'Migration/project grant changed')
+            original = json.loads(snapshot.read_text())
+            original_phase = data['phases'].get(original['approval_sha256'], {})
+            require(original_phase.get('sha256') == data['migration_approval']['original_bundle_sha256'], 'Original approval/workload/profile lost')
+            require(data['events'][:len(original['events'])] == original['events'], 'Historical events lost')
+            require(all(k in data['entries'] and data['entries'][k]['proposal'] == v['proposal']
+                        and data['entries'][k].get('actual_gpu_seconds',0) >= v.get('actual_gpu_seconds',0)
+                        for k,v in original['entries'].items()), 'Historical usage lost')
+            require(all(data['receipts'].get(k) == v for k,v in original['receipts'].items()), 'Historical accepted outputs lost')
+        self._validate_data(data)
         return data
+
+    def _validate_data(self, data):
+        require(data.get('locking_protocol') == PROTOCOL, 'Wrong ledger locking protocol')
+        require(data.get('project_id') == self.approval['project_id'], 'Wrong project')
+        require(isinstance(data.get('entries'),dict) and isinstance(data.get('events'),list)
+                and isinstance(data.get('receipts'),dict) and isinstance(data.get('blocked'),list), 'Corrupt ledger')
+        if data.get('version') == 'resource-ledger-v2':
+            require(data.get('approval_sha256') == digest(self.approval), 'Approval changed; explicit migration required')
+            require(data.get('budget_id') == self.approval['budget_id'], 'Wrong project budget')
+        else:
+            from schema_study.resource_phases import bundle, validate_project
+            require(data.get('version') == 'resource-ledger-v2.1', 'Unknown ledger version')
+            validate_project(data['project_approval'],self.approval)
+            require(digest(self.approval) in data['phases'], 'Approval phase is not registered')
+            require(set(data['entry_phases']) == set(data['entries']), 'Missing historical phase binding')
+            require(data['phases'][digest(self.approval)] == bundle(self.approval,self.profile,self.workload), 'Current phase assets differ')
+            for key,phase in data['phases'].items():
+                require(key == digest(phase['approval']) and phase == bundle(phase['approval'],phase['profile'],phase['workload']), 'Corrupt historical phase')
+                require(phase['approval']['project_id'] == data['project_id']
+                        and Path(phase['approval']['ledger_path']).resolve() == self.path, 'Historical project/path changed')
+        for key, entry in data['entries'].items():
+            approval, workload = self._entry_context(data,key)
+            require(key == entry['proposal']['execution_id'], 'Corrupt execution identity')
+            require(key == digest({k:v for k,v in entry['proposal'].items() if k!='execution_id'}), 'Corrupt proposal digest')
+            bind_workload(approval,entry['proposal'],workload)
+            require(entry['proposal']['scheduler'] == approval['scheduler'], 'Historical scheduler changed')
+            require(entry['state'] in OPEN | {'settled','released'}, 'Unknown ledger state')
+            require(entry['reserved_gpu_seconds'] == entry['proposal']['gpus'] * entry['proposal']['walltime_seconds'], 'Corrupt reservation')
+            if entry['state']=='settled':
+                require(type(entry.get('actual_gpu_seconds')) is int and entry['actual_gpu_seconds']>=0, 'Missing settled usage')
+
+    def _entry_context(self, data, key):
+        if data['version']=='resource-ledger-v2': return self.approval,self.workload
+        phase=data['phases'][data['entry_phases'][key]]
+        return phase['approval'],phase['workload']
+
+    def _owned_entry(self, data, key):
+        entry=data['entries'].get(key)
+        if entry is not None and data['version']=='resource-ledger-v2.1':
+            require(data['entry_phases'][key]==digest(self.approval), 'Operation belongs to another approval phase')
+        return entry
+
+    def _exclusive_durable(self, path, raw):
+        """Immutable migration evidence, never overwritten, under the canonical lock."""
+        if path.exists():
+            require(not path.is_symlink() and path.read_bytes()==raw, 'Migration evidence changed')
+            return
+        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o400)
+        with os.fdopen(fd,'wb') as stream:
+            stream.write(raw);stream.flush();os.fsync(stream.fileno())
+        parent=os.open(path.parent,os.O_RDONLY)
+        try:os.fsync(parent)
+        finally:os.close(parent)
+
+    def migrate_to_v21(self, migration, project, new_approval, new_profile, new_workload, *, now=None):
+        """Explicit one-way migration. Never invoked by initialize/reserve or runtime.
+
+        Interrupted snapshot/intent/commit stages are recoverable with the same
+        approvals. A committed marker prohibits restoring a v2 snapshot. There
+        is no rollback or budget-reset operation.
+        """
+        from schema_study.resource_phases import bundle, validate_phase, validate_project
+        moment=now or utc_now()
+        validate_project(project,self.approval,now=moment)
+        require(migration.get('version')=='resource-migration-approval-v1' and migration.get('state')=='approved'
+                and migration.get('authority') and migration.get('statement'), 'Explicit migration approval required')
+        require(timestamp(migration['valid_from'])<=timestamp(moment)<timestamp(migration['valid_until']), 'Migration approval expired')
+        require(migration['ledger_path']==str(self.path) and migration['project_id']==self.approval['project_id'], 'Wrong migration target')
+        require(migration['original_approval_sha256']==digest(self.approval)
+                and migration['original_bundle_sha256']==bundle(self.approval,self.profile,self.workload)['sha256']
+                and migration['project_approval_sha256']==digest(project)
+                and migration['new_phase_sha256']==digest(new_approval), 'Migration grant assets differ')
+        receipt={'original_sha256':migration['original_ledger_sha256'],'migration_approval_sha256':digest(migration),
+                 'project_approval_sha256':digest(project),'new_phase_sha256':digest(new_approval)}
+        encoded=(json.dumps(receipt,sort_keys=True)+'\n').encode()
+        with self._locked():
+            require(self.path.is_file() and not self.path.is_symlink(), 'Original ledger missing; cannot migrate')
+            raw=self.path.read_bytes()
+            try:data=json.loads(raw)
+            except ValueError as exc:raise ResourceError('Corrupt migration source') from exc
+            if data.get('version')=='resource-ledger-v2.1':
+                require(data['migration']==receipt, 'Different migration already applied')
+                self._validate_data(data)
+                require(self._marker('intent.json').read_bytes()==encoded
+                        and hashlib.sha256(self._marker('snapshot.json').read_bytes()).hexdigest()==receipt['original_sha256'], 'Migration evidence incomplete')
+                self._exclusive_durable(self._marker('committed.json'),encoded)
+                return self._summary(self._load())
+            require(not self._marker('committed.json').exists(), 'Rollback to v2 prohibited')
+            require(hashlib.sha256(raw).hexdigest()==receipt['original_sha256'], 'Original ledger bytes differ')
+            self._validate_data(data)
+            require(project['total_gpu_seconds']>=self._summary(data)['completed_gpu_seconds']+self._summary(data)['outstanding_gpu_seconds'], 'Project grant below existing commitments')
+            converted=copy.deepcopy(data)
+            converted.update(version='resource-ledger-v2.1',project_approval=copy.deepcopy(project),
+                phases={digest(self.approval):bundle(self.approval,self.profile,self.workload)},
+                entry_phases={k:digest(self.approval) for k in data['entries']},migration=receipt,
+                migration_approval=copy.deepcopy(migration))
+            self._register_phase(converted,new_approval,new_profile,new_workload,now=moment)
+            self._event(converted,'migrate_v21',receipt=receipt)
+            self._exclusive_durable(self._marker('snapshot.json'),raw)
+            self._exclusive_durable(self._marker('intent.json'),encoded)
+            self._save(converted)
+            self._exclusive_durable(self._marker('committed.json'),encoded)
+            return self._summary(self._load())
+
+    def _register_phase(self, data, approval, profile, workload, *, now):
+        from schema_study.resource_phases import validate_phase, scientific_key
+        phase=validate_phase(data,approval,profile,workload,now=now);key=digest(approval)
+        if key in data['phases']:
+            require(data['phases'][key]==phase, 'Registered phase changed')
+            return
+        require(all(p['approval']['approval_id']!=approval['approval_id'] and p['approval']['budget_id']!=approval['budget_id']
+                    for p in data['phases'].values()), 'Phase approval/budget IDs must be distinct')
+        known={u['unit_id']:scientific_key(u) for p in data['phases'].values() for u in p['workload']['units']}
+        require(all(u['unit_id'] not in known or known[u['unit_id']]==scientific_key(u) for u in workload['units']), 'Scientific unit identity reused for changed work')
+        data['phases'][key]=copy.deepcopy(phase)
+        self._event(data,'register_phase',approval_sha256=key,project_ceiling_unchanged=data['project_approval']['total_gpu_seconds'])
+
+    def register_phase(self, approval, profile, workload, *, now=None):
+        with self._locked():
+            data=self._load()
+            require(data['version']=='resource-ledger-v2.1', 'Explicit migration required first')
+            self._register_phase(data,approval,profile,workload,now=now or utc_now())
+            self._save(data)
+
+    def accounting_since(self):
+        with self._locked():return self._load()['created_at']
 
     @staticmethod
     def _event(data, kind, **values):
@@ -88,7 +224,7 @@ class ResourceLedger:
     def initialize(self, *, now=None):
         validate_approval(self.approval, now=now)
         with self._locked():
-            require(not self.path.exists(), "Ledger already exists; never reset project usage")
+            require(not self.path.exists() and not any(self._marker(x).exists() for x in ("snapshot.json","intent.json","committed.json")), "Ledger already exists or migration evidence remains; never reset project usage")
             self._save({"version": "resource-ledger-v2", "locking_protocol": PROTOCOL, "project_id": self.approval["project_id"],
                         "budget_id": self.approval["budget_id"], "approval_sha256": digest(self.approval),
                         "created_at": now or utc_now(), "entries": {}, "receipts": {}, "events": [], "blocked": []})
@@ -111,6 +247,7 @@ class ResourceLedger:
         self._snapshot_check(data, snapshot, now)
         issues = []
         for execution_id, entry in data["entries"].items():
+            original_approval, _ = self._entry_context(data, execution_id)
             token = entry["token"]
             queue = [r for r in snapshot["queue"] if r["token"] == token]
             records = [r for r in snapshot["accounting"] if r["token"] == token]
@@ -131,18 +268,18 @@ class ResourceLedger:
                 issues.append("Job identity changed: " + execution_id)
                 continue
             entry["job_id"] = job_id
-            if any(r.get(k) != self.approval["scheduler"][k] for r in queue + records for k in ("cluster", "account", "partition")):
+            if any(r.get(k) != original_approval["scheduler"][k] for r in queue + records for k in ("cluster", "account", "partition")):
                 issues.append("Scheduler scope mismatch: " + execution_id)
                 continue
             record = records[0] if records else None
             if record:
                 entry["accounting"] = record
-                if (0 if self.approval.get("synthetic_cpu_only") is True and record["requested_gpus"] is None else record["requested_gpus"]) != entry["proposal"]["gpus"]:
+                if (0 if original_approval.get("synthetic_cpu_only") is True and record["requested_gpus"] is None else record["requested_gpus"]) != entry["proposal"]["gpus"]:
                     issues.append("Requested GPU mismatch: " + execution_id)
                 if record["allocated_gpus"] not in (None, 0, entry["proposal"]["gpus"]):
                     issues.append("Allocated GPU mismatch: " + execution_id)
                 try:
-                    cost = allocated_cost(record, now=now, synthetic_cpu_only=self.approval.get("synthetic_cpu_only") is True)
+                    cost = allocated_cost(record, now=now, synthetic_cpu_only=original_approval.get("synthetic_cpu_only") is True)
                 except ResourceError as exc:
                     issues.append(str(exc) + ": " + execution_id)
                     continue
@@ -165,16 +302,66 @@ class ResourceLedger:
         self._event(data, "reconcile", snapshot_sha256=digest(snapshot), blocked=data["blocked"])
 
     def _summary(self, data):
-        entries = list(data["entries"].values())
-        completed = sum(e.get("actual_gpu_seconds", 0) for e in entries if e["state"] == "settled")
-        reserved = sum(e["reserved_gpu_seconds"] for e in entries if e["state"] in OPEN)
-        counts = {key: sum(e["proposal"][key] for e in entries if e["state"] != "released") for key in COUNTERS}
-        return {"completed_gpu_seconds": completed, "outstanding_gpu_seconds": reserved,
-                "remaining_gpu_seconds": self.approval["total_gpu_seconds"] - completed - reserved,
-                "completed_gpu_hours": completed / 3600, "outstanding_gpu_hours": reserved / 3600,
-                "open_allocations": sum(e["state"] in OPEN for e in entries), "workload_consumed_or_reserved": counts,
-                "states": {state: sum(e["state"] == state for e in entries) for state in sorted(OPEN | {"settled", "released"})},
-                "blocked": data["blocked"]}
+        entries=list(data['entries'].values())
+        multi=data['version']=='resource-ledger-v2.1'
+        phase_entries=[e for key,e in data['entries'].items() if not multi or data['entry_phases'][key]==digest(self.approval)]
+        completed=sum(e.get('actual_gpu_seconds',0) for e in entries if e['state']=='settled')
+        reserved=sum(e['reserved_gpu_seconds'] for e in entries if e['state'] in OPEN)
+        phase_completed=sum(e.get('actual_gpu_seconds',0) for e in phase_entries if e['state']=='settled')
+        phase_reserved=sum(e['reserved_gpu_seconds'] for e in phase_entries if e['state'] in OPEN)
+        ceiling=data['project_approval']['total_gpu_seconds'] if multi else self.approval['total_gpu_seconds']
+        counts={k:sum(e['proposal'][k] for e in phase_entries if e['state']!='released') for k in COUNTERS}
+        return {'completed_gpu_seconds':completed,'outstanding_gpu_seconds':reserved,
+                'remaining_gpu_seconds':ceiling-completed-reserved,'project_gpu_ceiling_seconds':ceiling,
+                'completed_gpu_hours':completed/3600,'outstanding_gpu_hours':reserved/3600,
+                'phase_completed_gpu_seconds':phase_completed,'phase_outstanding_gpu_seconds':phase_reserved,
+                'phase_remaining_gpu_seconds':self.approval['total_gpu_seconds']-phase_completed-phase_reserved,
+                'open_allocations':sum(e['state'] in OPEN for e in entries),'workload_consumed_or_reserved':counts,
+                'project_workload_consumed_or_reserved':{k:sum(e['proposal'][k] for e in entries if e['state']!='released') for k in COUNTERS},
+                'states':{state:sum(e['state']==state for e in entries) for state in sorted(OPEN|{'settled','released'})},
+                'blocked':data['blocked']}
+
+    def _accepted_work(self, data):
+        from schema_study.resource_phases import scientific_key
+        accepted={}
+        for execution_id,entry in data['entries'].items():
+            _,workload=self._entry_context(data,execution_id)
+            for unit in workload['units']:
+                uid=unit['unit_id']
+                receipt=data['receipts'].get(uid)
+                if uid in entry['proposal']['unit_ids'] and receipt is not None and receipt['unit_sha256']==digest(unit):
+                    accepted[scientific_key(unit)]={'unit_id':uid,'receipt':receipt,'execution_id':execution_id}
+        require({v['unit_id'] for v in accepted.values()}==set(data['receipts']), 'Accepted receipt lost its original work binding')
+        return accepted
+
+    def reusable_outputs(self, unit_ids):
+        """Return original acceptance references; no reservation, generation or copying."""
+        from schema_study.resource_phases import scientific_key
+        with self._locked():
+            data=self._load();accepted=self._accepted_work(data)
+            known={u['unit_id']:u for u in self.workload['units']}
+            require(set(unit_ids)<=set(known), 'Unknown requested work')
+            return {uid:copy.deepcopy(accepted[scientific_key(known[uid])]) for uid in unit_ids if scientific_key(known[uid]) in accepted}
+
+    def _attempt_check(self, data, proposal):
+        from schema_study.resource_phases import scientific_key, validate_project
+        attempt={k:proposal.get(k) for k in ('attempt_id','execution_id','retry_of')}
+        require(attempt in self.approval.get('execution_attempts',[]), 'Exact execution attempt not explicitly approved')
+        require(not any(e['proposal'].get('attempt_id')==attempt['attempt_id'] for e in data['entries'].values()), 'Attempt identity already used')
+        known={u['unit_id']:u for u in self.workload['units']}
+        keys={scientific_key(known[u]) for u in proposal['unit_ids']}
+        require(not keys.intersection(self._accepted_work(data)), 'Accepted scientific outputs must be reused, not rerun')
+        collisions=[]
+        for key,entry in data['entries'].items():
+            if entry['state']=='released':continue
+            _,workload=self._entry_context(data,key)
+            old={scientific_key(u) for u in workload['units'] if u['unit_id'] in entry['proposal']['unit_ids']}
+            if keys.intersection(old):
+                require(entry['state']=='settled' and entry.get('accounting',{}).get('state') in
+                        {'FAILED','CANCELLED','TIMEOUT','NODE_FAIL','OUT_OF_MEMORY','PREEMPTED','BOOT_FAIL','DEADLINE'},
+                        'Existing work is open, successful, or lacks failed-attempt accounting')
+                collisions.append(key)
+        require(set(attempt['retry_of'])==set(collisions), 'Retry approval must bind all and only prior failed attempts')
 
     def summary(self):
         with self._locked():
@@ -198,20 +385,36 @@ class ResourceLedger:
             require(set(proposal.get("depends_on", [])) <= set(data["receipts"]), "Verified dependency receipts missing")
             key = proposal["execution_id"]
             require(key not in data["entries"], "Duplicate execution identity")
-            claimed = {u for e in data["entries"].values() if e["state"] != "released" for u in e["proposal"]["unit_ids"]}
-            require(not claimed.intersection(proposal["unit_ids"]), "Work already claimed; retries need separate explicit approval")
+            if data['version']=='resource-ledger-v2.1':
+                from schema_study.resource_phases import validate_project
+                validate_project(data['project_approval'],self.approval,now=now or utc_now())
+                require(timestamp(now or utc_now())+proposal['walltime_seconds']<=timestamp(data['project_approval']['valid_until']), 'Allocation exceeds project approval lifetime')
+                self._attempt_check(data,proposal)
+            else:
+                claimed = {u for e in data['entries'].values() if e['state']!='released' for u in e['proposal']['unit_ids']}
+                require(not claimed.intersection(proposal['unit_ids']), 'Work already claimed; retries need separate explicit approval')
             summary = self._summary(data)
             require(summary["open_allocations"] < self.approval["max_concurrency"], "Project concurrency exceeded")
             require(cost <= summary["remaining_gpu_seconds"], "Project GPU budget exceeded")
+            require(cost <= summary["phase_remaining_gpu_seconds"], "Phase GPU budget exceeded")
             for field in COUNTERS:
                 require(summary["workload_consumed_or_reserved"][field] + proposal[field] <= self.approval["limits"][field],
                         f"Cumulative workload overflow: {field}")
             token = "rsrc-" + digest(self.approval["project_id"])[:12] + "-" + key
             data["entries"][key] = {"state": "reserved", "proposal": copy.deepcopy(proposal), "token": token,
                                      "reserved_gpu_seconds": cost, "job_id": None}
+            if data['version']=='resource-ledger-v2.1':data['entry_phases'][key]=digest(self.approval)
             self._event(data, "reserve", execution_id=key)
             self._save(data)
             return token
+
+    def _project_execution_check(self, data, proposal, moment, *, whole_allocation):
+        if data['version']=='resource-ledger-v2.1':
+            from schema_study.resource_phases import validate_project
+            validate_project(data['project_approval'],self.approval,now=moment)
+            if whole_allocation:
+                require(timestamp(moment)+proposal['walltime_seconds']<=timestamp(data['project_approval']['valid_until']),
+                        'Allocation exceeds project approval lifetime')
 
     def begin_submission(self, execution_id, snapshot, *, now=None):
         validate_approval(self.approval, now=now)
@@ -220,9 +423,10 @@ class ResourceLedger:
             self._reconcile(data, snapshot, timestamp(now or utc_now()))
             self._save(data)
             require(not data["blocked"], "Unresolved scheduler state")
-            entry = data["entries"].get(execution_id)
+            entry = self._owned_entry(data, execution_id)
             require(entry is not None and entry["state"] == "reserved", "Submission attempt already issued or absent")
             validate_proposal(self.approval, entry["proposal"], now=now)
+            self._project_execution_check(data, entry["proposal"], now or utc_now(), whole_allocation=True)
             require(entry.get("execution_manifest_sha256"), "Stage 4C execution manifest has not been bound")
             entry["state"] = "submitting"
             self._event(data, "submission_intent", execution_id=execution_id)
@@ -241,7 +445,7 @@ class ResourceLedger:
         manifest_hash = hashlib.sha256(raw).hexdigest()
         with self._locked():
             data = self._load()
-            entry = data["entries"].get(execution_id)
+            entry = self._owned_entry(data, execution_id)
             require(entry is not None and entry["state"] == "reserved", "Manifest must bind before submission")
             p = entry["proposal"]
             require(manifest.get("contract") == "bp1-execution/v1", "Unknown Stage 4C contract")
@@ -250,6 +454,8 @@ class ResourceLedger:
             require(manifest.get("resource_identity") == p["identity"], "C full runtime identity missing or different")
             require(manifest.get("output_dir") == p["output_destination"], "C output differs")
             require(timestamp(manifest.get("expires_at")) <= timestamp(self.approval["valid_until"]), "C validity exceeds approval")
+            if data["version"]=="resource-ledger-v2.1":
+                require(timestamp(manifest.get("expires_at"))<=timestamp(data["project_approval"]["valid_until"]), "C validity exceeds project approval")
             r, limits = manifest["resources"], manifest["limits"]
             for key in ("account", "partition"):
                 require(r.get(key) == p["scheduler"][key], "C scheduler differs")
@@ -278,10 +484,11 @@ class ResourceLedger:
             self._reconcile(data, snapshot, timestamp(now or utc_now()))
             self._save(data)
             require(not data["blocked"], "Unresolved accounting state")
-            entry = data["entries"].get(execution_id)
+            entry = self._owned_entry(data, execution_id)
             require(entry is not None and entry["state"] == "running" and entry["job_id"] == job_id, "Existing running reservation required")
             require(entry.get("execution_manifest_sha256") == manifest_sha256, "Execution manifest changed")
             require(timestamp(now or utc_now()) < timestamp(entry.get("execution_expires_at")), "Execution grant expired")
+            self._project_execution_check(data, entry["proposal"], now or utc_now(), whole_allocation=False)
             require(not entry.get("runtime_claimed"), "Runtime already started; no automatic restart")
             entry["runtime_claimed"] = True
             self._event(data, "runtime_claim", execution_id=execution_id, job_id=job_id)
@@ -292,7 +499,7 @@ class ResourceLedger:
         require(isinstance(job_id, str) and job_id.isdigit(), "Invalid Slurm job ID")
         with self._locked():
             data = self._load()
-            entry = data["entries"].get(execution_id)
+            entry = self._owned_entry(data, execution_id)
             require(entry is not None and entry["state"] == "submitting", "No outstanding submission intent")
             require(entry.get("job_id") in (None, job_id), "Uncertain job identity")
             require(not any(e.get("job_id") == job_id for k, e in data["entries"].items() if k != execution_id), "Job already recorded")
@@ -303,7 +510,7 @@ class ResourceLedger:
     def release_unsubmitted(self, execution_id):
         with self._locked():
             data = self._load()
-            entry = data["entries"].get(execution_id)
+            entry = self._owned_entry(data, execution_id)
             require(entry is not None and entry["state"] == "reserved", "Cannot release a possibly submitted allocation")
             entry["state"] = "released"
             self._event(data, "release_unsubmitted", execution_id=execution_id)
@@ -317,10 +524,11 @@ class ResourceLedger:
         """
         with self._locked():
             data = self._load()
-            entry = data["entries"].get(execution_id)
+            entry = self._owned_entry(data, execution_id)
             require(entry is not None and entry["state"] == "settled", "Accounting must be reconciled first")
             require(set(receipts) <= set(entry["proposal"]["unit_ids"]), "Receipt outside allocation")
-            known = {u["unit_id"]: u for u in self.workload["units"]}
+            _, original_workload = self._entry_context(data, execution_id)
+            known = {u["unit_id"]: u for u in original_workload["units"]}
             for key, receipt in receipts.items():
                 require(receipt.get("accepted") is True and receipt.get("unit_sha256") == digest(known[key]), "Wrong scientific receipt identity")
                 require(re.fullmatch(r"[0-9a-f]{64}", receipt.get("artifact_sha256", "")) is not None, "Missing artifact digest")

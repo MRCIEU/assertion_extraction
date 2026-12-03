@@ -221,7 +221,11 @@ class ReadinessTests(unittest.TestCase):
     def test_resume_repeated_work_and_full_horizon(self):
         r=resume_proposal([100000,150000,205624],'a'*64)
         self.assertEqual(r['total_training_tokens'],911248);self.assertEqual(r['total_presentations'],96)
-        self.assertEqual(sum(x['allocations'] for x in r['segments']),3)
+        self.assertEqual(r['allocations'],1);self.assertEqual(r['processes'],3)
+        self.assertEqual(r['standalone_throughput_steps'],0)
+        self.assertEqual(r['throughput_measurement_segment'],'uninterrupted_reference')
+        self.assertFalse(r['cross_allocation_verified']);self.assertFalse(r['cross_node_verified'])
+        self.assertEqual(r['load_count'],3)
         self.assertTrue(all(x['scheduler_horizon']==1171 for x in r['segments']))
         self.assertFalse(r['executable']);self.assertIsNone(r['budget_gpu_seconds'])
         with self.assertRaises(ResourceError):resume_proposal([1,2,3],'a'*64)

@@ -69,7 +69,7 @@ class IntegratedBinding:
         self.loaded = False
 
     def snapshot(self):
-        return self.accounting.snapshot(since=self.refs['approval']['valid_from'], user=self.profile['user'])
+        return self.accounting.snapshot(since=self.ledger.accounting_since(), user=self.profile['user'])
 
     @contextmanager
     def claim_existing_reservation(self, manifest_sha256, job_id):

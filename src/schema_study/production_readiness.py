@@ -13,11 +13,23 @@ def resume_proposal(step_token_counts, order_sha256):
     for name, start, end in (('uninterrupted_reference',0,3), ('interrupted_reference',0,1), ('fresh_process_restoration',1,3)):
         segments.append({'name':name, 'start_step':start, 'end_step':end,
             'presentations':16*(end-start), 'training_tokens':sum(step_token_counts[start:end]),
-            'allocations':1, 'scheduler_horizon':1171, 'gpu_seconds':None, 'executable':False})
+            'allocation_slot':0, 'fresh_process':True, 'scheduler_horizon':1171, 'gpu_seconds':None, 'executable':False})
     return {'version':'fresh-resume-profile-proposal-v1', 'executable':False, 'approved':False,
-            'segments':segments, 'allocations':3, 'total_optimizer_steps':6,
+            'segments':segments, 'allocations':1, 'processes':3, 'total_optimizer_steps':6,
+            'throughput_measurement_segment':'uninterrupted_reference', 'standalone_throughput_steps':0,
+            'preferred_layout':'one allocation, three sequential fresh processes; feasibility pending actual timings',
+            'cross_allocation_alternative':{'allocations':3,'same_six_steps':True,'budget_gpu_seconds':None},
+            'cross_allocation_verified':False, 'cross_node_verified':False,
+            'single_allocation_does_not_validate_segmented_formal_training':True,
+            'process_boundary_requirements':['reference exits before interrupted process starts',
+                'interrupted process persists complete step-1 state and exits',
+                'fresh process reconstructs base and adapter from disk; no inherited CUDA context',
+                'record PID, host, Slurm allocation, environment and checkpoint identity',
+                'no overlapping GPU processes; verify teardown and remaining allocation time',
+                'stop without retry if measured load/restore/run/publication cannot fit'],
+            'load_count':3, 'claimed_load_saving':None,
             'total_presentations':96, 'total_training_tokens':911248,
-            'additional_to_one_three_step_run':{'allocations':2,'presentations':48,'training_tokens':455624,'optimizer_steps':3},
+            'additional_to_one_three_step_run':{'allocations':0,'processes':2,'presentations':48,'training_tokens':455624,'optimizer_steps':3},
             'order_sha256':order_sha256, 'full_scheduler_horizon':1171, 'interrupt_after_step':1,
             'restore_exact':['adapter_state','optimizer_moments','global_step','presentation_cursor','learning_rate_state',
                              'python_rng','numpy_rng','torch_rng','cuda_rng','parameter_dtypes','next_presentation_ids'],
@@ -27,7 +39,7 @@ def resume_proposal(step_token_counts, order_sha256):
                                      'nonfinite':'reject', 'status':'predeclared_proposal_requires_approval_before_execution',
                                      'posthoc_tolerance_relaxation':False, 'cuda_bitwise_trajectory_required':False},
             'restore_check':'exact serialization roundtrip before next update; numerical tolerances apply to independent trajectories only',
-            'single_attachment_contract':'awaiting_final_Stage_4S; restore must not initialize a second adapter',
+            'single_attachment_contract':'consume accepted Stage 4S lifecycle; restore must not initialize a second adapter',
             'budget_gpu_seconds':None, 'budget_reason':'accepted Stage 4S timing/memory/checkpoint evidence absent',
             'automatic_retry':False}
 
