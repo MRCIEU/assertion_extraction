@@ -108,14 +108,21 @@ def prepare_wave(binding):
     """Called after asset/allocation checks, before any model load."""
     require(all(getattr(binding, k, False) for k in ('claimed', 'assets_validated', 'allocation_validated')), 'Execution gates incomplete')
     from schema_study.prepared_qwen import render_tokens
-    spec = read_bound(binding.task['production_wave']); rows = read_bound(binding.task['rows'])
-    for row in rows:
+    spec = read_bound(binding.task['production_wave']); frozen_rows = read_bound(binding.task['rows']); rows = []
+    for row in frozen_rows:
         require(not {'assistant', 'target'} & set(row), 'Inference/gold separation violated')
         require(row['schema_id'] == binding.schema['schema_id'] and row['population_id'] == binding.task['population_id'], 'Scientific identity differs')
         require(row['condition'] in binding.task['conditions'] and row['prompt_version'] == binding.task['prompt_version'], 'Prompt contract differs')
         require(row['prompt_sha256'] == identity(row['messages']), 'Prompt hash differs')
         rendered = render_tokens(binding.tokenizer, row['messages'])
-        require(rendered['input_ids'] == row['input_ids'] and rendered['rendered_prompt'] == row['prompt'], 'Frozen tokens/rendering differ')
+        require(rendered['input_ids'] == row['input_ids']
+                and token_identity(rendered['input_ids']) == row['input_sha256']
+                and len(rendered['input_ids']) == row['input_tokens'], 'Frozen tokens/rendering differ')
+        # Stage 4P freezes messages and exact tokens, without a redundant prompt field.
+        # Hydrate only after exact token validation; never rewrite the source artifact.
+        prompt = rendered['rendered_prompt']
+        require('prompt' not in row or row['prompt'] == prompt, 'Frozen prompt rendering differs')
+        rows.append({**row, 'prompt': prompt})
     validate_wave(binding, spec, rows)
     binding.production_wave = spec
     binding.task_validated = True

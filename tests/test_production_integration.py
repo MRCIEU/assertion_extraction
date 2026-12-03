@@ -57,6 +57,25 @@ class ProductionTests(unittest.TestCase):
         return execute_units(spec or default,rows,output=Path(folder).resolve(),generate=generate,build_prefix=lambda ids:None,
             metadata=metadata,labels=lambda c:(['Entity'],['Relation']),remaining_seconds=remaining,observe=lambda:{'synthetic':True})
 
+    def test_token_only_rows_hydrate_prompt_without_mutating_source(self):
+        from schema_study.production_execution import prepare_wave
+        b,s,rows=fixture()
+        for flag in ('claimed','assets_validated','allocation_validated'):setattr(b,flag,True)
+        b.task={'production_wave':{},'rows':{},'population_id':'synthetic-population',
+                'conditions':['E0/P0'],'prompt_version':'joint-inferable/2.0.0'}
+        b.schema={'schema_id':'synthetic-schema'};b.tokenizer=object()
+        rendered=[{'input_ids':r['input_ids'],'rendered_prompt':r.pop('prompt')} for r in rows]
+        before=copy.deepcopy(rows)
+        with patch('schema_study.production_execution.read_bound',side_effect=[s,rows]),patch('schema_study.prepared_qwen.render_tokens',side_effect=rendered):
+            prepared=prepare_wave(b)
+        self.assertTrue(b.task_validated);self.assertEqual(rows,before)
+        self.assertEqual([r['prompt'] for r in prepared],[r['rendered_prompt'] for r in rendered])
+        self.assertEqual([r['input_ids'] for r in prepared],[r['input_ids'] for r in before])
+        for corrupt in ('prompt','input_sha256','input_tokens'):
+            altered=copy.deepcopy(before);altered[0][corrupt]='changed'
+            with patch('schema_study.production_execution.read_bound',side_effect=[s,altered]),patch('schema_study.prepared_qwen.render_tokens',side_effect=rendered):
+                with self.assertRaises(ResourceError):prepare_wave(b)
+
     def test_units_publish_independently_with_tokens_and_receipts(self):
         with tempfile.TemporaryDirectory() as d:
             self.run_driver(d)
