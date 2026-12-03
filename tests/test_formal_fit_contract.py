@@ -12,6 +12,17 @@ from schema_study.models.schedule import learning_rate_at_step
 
 
 class FitControlTests(unittest.TestCase):
+    def test_formal_interface_binds_selected_position_loss(self):
+        from schema_study.formal_training import fit_arguments, proposed_configuration
+        from schema_study.assistant_loss import assistant_position_loss
+        from schema_study.resource_contract import digest
+        cfg=proposed_configuration()
+        identity={'configuration':digest(cfg),'base_revision':cfg['base_revision'],'training_manifest':'synthetic-training-manifest'}
+        args=fit_arguments(cfg,identity,start_step=250,end_step=500,root='synthetic-unused')
+        self.assertIs(args['loss_function'],assistant_position_loss)
+        self.assertEqual((args['steps'],args['total_steps']),(500,1171))
+        self.assertIsNone(args['score_fn'])
+
     def test_actual_fit_cursor_global_horizon_and_checkpoint_publication(self):
         source=Path(__file__).resolve().parents[1]/'src/schema_study/production_lora.py'
         tree=ast.parse(source.read_text())

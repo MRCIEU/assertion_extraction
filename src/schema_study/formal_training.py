@@ -2,6 +2,7 @@
 from __future__ import annotations
 from pathlib import Path
 
+from schema_study.assistant_loss import assistant_position_loss
 from schema_study.formal_checkpoint import publish_checkpoint, state_header
 from schema_study.resource_contract import digest, require
 
@@ -56,7 +57,7 @@ def fit_arguments(configuration,identity,*,start_step,end_step,root):
     require(configuration.get("skip_preflight_checkpoint") is True,"Formal immutable sink owns initial checkpoint publication")
     require(configuration.get("base_revision")==identity["base_revision"] and configuration.get("tokenizer_revision")==identity["base_revision"],"Base/tokenizer revision missing")
     require(configuration.get("device_policy")=="single_gpu" and configuration.get("require_fingerprints") is True,"Formal device/fingerprint guards missing")
-    return {"configuration":configuration,"steps":end_step,"total_steps":1171,"score_fn":None,
+    return {"configuration":configuration,"steps":end_step,"total_steps":1171,"score_fn":None,"loss_function":assistant_position_loss,
             "output_dir":Path(root)/"runtime_status","fingerprints":{"input":identity["training_manifest"],"configuration":identity["configuration"],
             "formal_identity":digest(identity),"base_revision":identity["base_revision"],"tokenizer_revision":identity["base_revision"]},
             "checkpoint_sink":checkpoint_sink(Path(root)/"accepted_checkpoints",identity,previous_step=start_step),
