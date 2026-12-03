@@ -92,7 +92,7 @@ BP1 保存单独的 hypothetical sensitivity 情景，token/s、加载和 checkp
 
 BP1 外部工作目录保留正式 accepted checkpoint、至少当前和上一 accepted resume state、最终 adapter、所有 prediction ledgers、常规评价、实验/执行/资源清单、实际 accounting 和 source/environment/model provenance。默认保留全部已接受进度；不能为了空间自动删除历史 checkpoint。明确批准并完成 checksum 归档后，才另行讨论中间 optimizer state 的保留窗口。
 
-BP1 是计算工作存储，不能当作灾难备份；[ACRC 系统政策](https://www.bristol.ac.uk/acrc/high-performance-computing/hpc-systems-policy/)明确不保证备份。[RDSF](https://www.bristol.ac.uk/acrc/research-data-storage-facility/)提供长期研究保存。此前获准项目区域的准确路径只记在 BP1；新增正式结果归档子目录及写入许可仍待研究者确认。本阶段不发起大传输、不写 RDSF、不重复归档 base weights，也不自动创建长期目录。
+BP1 是计算工作存储，不能当作灾难备份；[ACRC 系统政策](https://www.bristol.ac.uk/acrc/high-performance-computing/hpc-systems-policy/)明确不保证备份。[RDSF](https://www.bristol.ac.uk/acrc/research-data-storage-facility/)提供长期研究保存。研究者已确认沿用现有 RDSF 项目区域，准确路径只记在 BP1；具体正式结果归档子目录待确认，当前确认不授权传输。本阶段不发起大传输、不写 RDSF、不重复归档 base weights，也不自动创建长期目录。
 
 ## 验证和交接
 
