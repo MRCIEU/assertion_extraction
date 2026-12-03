@@ -1,15 +1,11 @@
-# Schemas, data contracts, and the experiment matrix
+# Scientific configurations and execution contracts
 
-Holds the label inventories, corpus splits, model revisions, and the main-matrix specification.
+This directory stores schema definitions, historical experiment specifications, model examples and operational templates. These files explain configuration structure and preserve earlier designs. The current experiment consumes accepted external protocol, schema, data and condition manifests; it does not reconstruct its matrix by selecting an older YAML file from this directory.
 
-Method: Predicate levels P1–P4 and, for BioRED and BC8, entity levels E0–E2. DrugProt uses its native entity types. Five renamed or randomly merged controls stay draft and are not part of the main matrix.
+The accepted design has six entity granularities, four predicate granularities and three extraction settings, with one fixed seed for each independent supervised condition. Exact model revisions and scientific choices are summarised in the [accepted configuration guide](../docs/accepted_study_configuration.md). Reference labels, class mappings and dataset contents are not model inputs. BioRED development supports its prescribed diagnostics and selection; BioRED test and BC8 remain held out.
 
-| Piece | Setting |
-| --- | --- |
-| Fine-tuning runs | 48 |
-| Seeds | 13, 42, 2026 |
-| BiomedBERT revision | e1354b7a3a09615f6aba48dfad4b7a613eef7062 |
-| Qwen3-8B revision | b968826d9c46dd6066d109eabc6255188de91218 |
-| Qwen3-32B revision | 9216db5781bf21249d130ec9da846c4624c16137 |
+The `schemas/`, `datasets/`, `models/` and `experiments/` directories include historical native-label and experiment contracts. Files for DrugProt, additional Qwen sizes, multiple seeds, alternative predicates and draft controls remain reproducible records; their presence is not inclusion in the formal matrix. The frozen current manifests govern which definitions are used.
 
-Selection uses the development split only. BC8 and the DrugProt official development set are evaluation, not training.
+The `execution/` and `resources/` templates describe disabled execution interfaces and resource approval structure. They are not valid execution authorisations. The [semantic preparation configuration](evaluation/semantic_preparation.json) preserves method identities and earlier preparation states; later accepted measurement receipts and the restricted semantic analysis govern what may be reported. Package metadata and example environments likewise do not replace the accepted actual runtime receipt.
+
+Do not edit a frozen manifest to improve terminology. Use descriptive names in documentation while retaining exact configuration keys, hashes and compatibility identifiers. See the [repository map](../docs/repository_organisation.md) for deferred configuration and entry-point review.

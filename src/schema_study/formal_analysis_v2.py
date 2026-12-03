@@ -1,4 +1,8 @@
-"""Paired document inference and evidence-only interim reporting (CPU only)."""
+"""Paired document-level statistical analysis and evidence-bound research reports.
+
+Whole-document resampling preserves within-document dependence. The intervals
+describe evaluation-population sampling, not training-seed variability.
+Native target definitions and valid common-space comparisons remain distinct."""
 from __future__ import annotations
 
 import argparse

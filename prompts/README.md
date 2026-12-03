@@ -1,13 +1,9 @@
-# Relation-extraction instruction
+# Extraction instructions and output contracts
 
-One instruction for both Qwen models. The formal runs use the V1 text.
+Extraction instructions specify the task information available to the generative model and the structure of its answer. For the current study, the producer supplies full title/abstract text with untyped target boundaries and the applicable entity and predicate definitions. The model returns two entity types and a set of positive relation labels; an empty set means no annotated relation. Reference answers and hidden resource assignments are kept outside the messages.
 
-Method: The prompt names the candidate, the dataset rule, the legal positive labels, and the marked mentions. It does not include the gold label. An empty label list is the no-relation answer. V0 is kept as the development record and is not the formal instruction.
+The current frozen renderer is [integrated_prompt.render_messages](../src/schema_study/integrated_prompt.py), with prompt identity `joint-inferable/2.0.0`. [prepared_qwen](../src/schema_study/prepared_qwen.py) applies the accepted tokenizer and non-thinking chat template and verifies the assistant target boundary. Zero-shot extraction and supervised generative extraction share the same task representation; supervised targets are appended separately for training. The discriminative model receives the same instructions and category definitions through its accepted encoder input construction.
 
-| File | Role |
-| --- | --- |
-| relation_extraction_v1.txt | Formal instruction |
-| relation_extraction.txt | Development record |
-| output_examples/ | Legal JSON shapes |
+The files [relation_extraction_v1.txt](relation_extraction_v1.txt), [relation_extraction.txt](relation_extraction.txt) and `output_examples/` are historical relation-only instructions and examples. They are not the current joint-task prompt or output schema. They remain in place so historical records and commands can still be interpreted. Do not add demonstrations, rewrite the frozen prompt, or infer a new output contract from those examples during terminology work.
 
-V1 shows both a positive object and an empty list, states the cardinality of the current corpus, and says that co-occurrence or outside knowledge is not enough.
+The [terminology guide](../docs/scientific_terminology.md) explains the scientific terms. Descriptive prose must not alter the argument markers, serialised fields, labels or exact token identities used by an accepted experiment.

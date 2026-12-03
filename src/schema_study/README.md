@@ -1,21 +1,22 @@
-# Schema-study package
+# Biomedical assertion extraction and analysis
 
-Prepares candidates, trains BiomedBERT, generates Qwen answers, rolls P4 predictions up, and scores them.
+This package prepares a common experimental population, implements extraction under alternative entity and predicate granularities, and evaluates the resulting assertions. It receives accepted schema/data manifests and condition-specific configurations, then produces model inputs, training artifacts, predictions, evaluation records and statistical summaries. Research records remain outside the source tree.
 
-Method: BioRED is one label plus No_Relation, with softmax cross-entropy. DrugProt is multi-label, with mean BCE-with-logits. Generation is greedy, bf16, batch 16, 256 new tokens, no truncation. Rollup maps saved discrete labels and drops duplicates.
+The current task supplies untyped entity boundaries and candidate pairs and predicts two entity types plus a multilabel positive-relation set. It is not the older relation-only task with gold entity types. The three primary settings are Qwen3-8B zero-shot extraction, condition-specific quantised low-rank adaptation (QLoRA) for supervised generative extraction, and condition-specific BiomedBERT full fine-tuning for supervised discriminative extraction. See the [accepted scientific configuration](../../docs/accepted_study_configuration.md).
 
-| Entry | Does |
+## Main interfaces
+
+| Interface | Responsibility |
 | --- | --- |
-| formal_prepare | Builds the V1 request shards without calling a model |
-| formal_train | Fine-tunes from the fixed checkpoint and writes best and last |
-| formal_generate | Fills one shard and keeps the attempt ledger |
-| formal_analyze | Scores and rolls up from the candidate tables |
-| predictions | Parses an answer and rejects an illegal BioRED label set |
-| granularity | Measures label entropy of the frozen entity and predicate levels |
-| source_references | Builds sentence records and candidate passages without choosing findings |
-| representation_readiness | Checks those records and measures MeSH coverage and alternative partitions |
-| formal_protocol | Assembles the pre-training protocol without running a model |
-| study_records | Builds the corrected entity classes, verbalised assertions, and experiment inventory |
-| experimental_preparation | Builds the matched E0–E7 inputs, learning inventory, and repaired verbalisation |
+| `formal_package_v2.make_matrix` and `iter_examples` | Derive conditions from the accepted schema and stream common data with separate targets |
+| `integrated_prompt.render_messages` and `prepared_qwen.render_tokens` | Preserve exact task messages, non-thinking template and target boundaries |
+| `formal_tracks_v2.run_condition` | Execute an authorised condition with independent initialisation and resumable outputs |
+| `formal_evaluation_v2.evaluate_bundle` | Validate and score every expected example in native or common representation |
+| `formal_analysis_v2.generate_report` | Produce evidence-bound comparisons, tables, figures and completeness reporting |
+| `semantic_evaluation` and `semantic_measures` | Define source-grounded interfaces and aggregate supplied judgments without implying evaluator validity |
+| `formal_governance_v2` and `resource_ledger` | Bind execution to existing authorisation and canonical resource accounting |
+| `checkpoint_retention`, `prediction_storage`, `storage_readiness`, `storage_preservation` | Publish and preserve scientific artifacts with explicit acceptance and capacity checks |
 
-A failed or illegal answer stays in the scored population. It is not treated as a correct empty prediction.
+Invalid or absent predictions remain in population accounting. Gold annotations come from the frozen evaluation data, not from a prediction file. Empty positive-relation sets, abstentions and execution failures are distinct. Entity detection is supplied and is not reported as a predicted capability.
+
+The [responsibility map](../../docs/repository_organisation.md) identifies supporting modules and historical entry points. Names containing `formal`, `round` or a version suffix are retained compatibility paths, not sufficient evidence that an interface belongs to the current protocol. Imports and preparation interfaces do not grant model-execution permission. Scientific configuration, hardware feasibility and execution acceptance remain separately evidenced.

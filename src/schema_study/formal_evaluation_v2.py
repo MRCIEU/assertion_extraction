@@ -1,4 +1,4 @@
-"""Common fixed-population evaluation for the three formal tracks (CPU only).
+"""Conditional extraction evaluation on a common candidate population (CPU only).
 
 Gold identities are private evaluation data and must never enter model inputs.
 Missing and invalid predictions are abstentions, never observed negative outputs.

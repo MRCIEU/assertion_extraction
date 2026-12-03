@@ -18,3 +18,11 @@
 研究者明确批准的工作包，其科学边界、机构许可、累计资源上限、并发、有效期和尝试次数优先于上述默认禁止执行规则。常规启动器修正、最小技术修复、定向测试、执行身份重新绑定和有界失败恢复，在包内授权范围内自主完成，不逐个请求研究者批准。
 
 执行身份、manifest、修复原因及每次实际资源消费必须自动记录；所有预留、提交和结算继续经过 canonical ResourceLedger。成功验收的科学输出必须复用；不得无改动重复失败尝试。新科学设计、机构访问权限、资源边界变更、尝试次数耗尽或真实未解阻塞才需要研究者介入。包外历史审批要求不变，不能将某次工作包许可扩展至其他工作。
+
+## Scientific terminology and research documentation
+
+Use the [scientific terminology guide](docs/scientific_terminology.md), [code documentation conventions](docs/code_documentation.md) and [reporting guide](docs/scientific_reporting.md) for future contributions. Research-facing repository documentation is written in clear academic English; conversational handoffs may remain in the researcher's preferred language. Prefer descriptive scientific names, established terminology and paragraph-based explanations. Separate scientific findings from implementation readiness, model execution validation and computational performance assessment.
+
+Keep terminology consistent across code documentation and reports. Define technical abbreviations at first use. Avoid unnecessary new stage numbers, work-package abbreviations and invented terms. Preserve historical identifiers, command paths, frozen manifests, serialised contracts and accepted evidence for reproducibility; descriptive prose does not authorise their renaming. The [responsibility map](docs/repository_organisation.md) records deferred physical reorganisation.
+
+These documentation rules do not weaken any privacy, research-integrity, resource-governance or execution-authorisation requirement above. Documentation or policy acceptance does not grant model execution, acquisition, historical cleanup, transfer or resource authority. Do not modify active execution checkouts or submitted scripts for terminology changes.

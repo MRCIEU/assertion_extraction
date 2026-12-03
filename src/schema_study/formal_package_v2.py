@@ -1,4 +1,4 @@
-"""Complete three-track formal protocol and normalized private data bundle.
+"""Joint entity-typing and relation-classification protocol and private data bundle.
 
 Research artifacts are produced only on the approved cluster CPU allocation.
 No model loading, scheduler submission or environment changes occur here.

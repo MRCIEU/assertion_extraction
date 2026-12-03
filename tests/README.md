@@ -1,16 +1,15 @@
-# CPU checks
+# Validating scientific software contracts
 
-Tests the schema rules, the parser, resume, and scoring without loading a model.
+These tests check that data preparation, extraction interfaces, evaluation and preservation implement their stated contracts. They use deterministic examples, synthetic records and mock outputs to produce software-validation evidence. Passing tests does not establish model accuracy, neural recovery, hardware feasibility or completed formal experiments.
 
-Method: Pytest against the package. Synthetic rows are marked as synthetic. A passing test is not a model score.
+The current formal tests cover common candidate loading, independent training conditions, assistant-only loss, native and common-level evaluation, missing/invalid predictions, paired document contrasts and execution gates. Preservation tests exercise synthetic checkpoint publication, reference protection, final exports, lossless prediction packing and capacity checks. Earlier tests remain tied to their historical contracts rather than being silently relabelled as current scientific evidence.
 
-| File | Covers |
-| --- | --- |
-| test_study_rules.py | Schema and split rules |
-| test_round5_parse.py | Legal, empty, and illegal answers |
-| test_round6_resume.py | Intact batches and a second process record |
-| test_round2.py through test_round4_cpu.py | Earlier CPU contracts still in force |
+A bounded example using the existing Python environment, from the repository root, is:
 
-Gold inside a prediction file is ignored. The candidate table is the gold source.
+```bash
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:tests python -m unittest test_formal_package_v2 test_formal_evaluation_v2 test_formal_analysis_v2
+```
 
-`test_resource_accounting.py` 是 Stage 4D 的合成 CPU 回归测试，覆盖审批、统一预算、跨进程预留、提交不确定性、Slurm 记账、工作量估算和完整矩阵分波。可以用标准库 unittest 单独运行；不会提交作业或加载模型。具体命令见 [资源记账说明](../docs/resource_accounting.md)。
+[Test resource accounting](test_resource_accounting.py) checks approval and canonical-ledger behaviour without submitting jobs; its detailed execution instructions remain in the [resource contract](../docs/resource_accounting.md). [Semantic contract tests](test_semantic_evaluation_preparation.py) do not validate a neural evaluator. Gold targets must come from the accepted evaluation population, and synthetic outputs must remain clearly labelled and separate from scientific results.
+
+For documentation-only changes, check links, command signatures, private-information exposure and preserved configuration identities. Import/call equivalence is required if a new alias is introduced. Do not rerun completed profiling or neural experiments merely because prose or docstrings changed.

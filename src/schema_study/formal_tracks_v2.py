@@ -1,4 +1,8 @@
-"""Formal A/B/C executors. Preparation imports do not load neural libraries.
+"""Zero-shot, supervised generative and supervised discriminative extraction.
+
+The A/B/C keys remain fixed manifest identifiers. Inputs supply untyped entity
+boundaries; outputs predict argument types and a positive-relation set.
+Preparation imports do not load neural libraries.
 
 Execution is deliberately only a Python API: the canonical governance caller
 must provide a live authorisation/ledger/allocation gate. There is no CLI switch
