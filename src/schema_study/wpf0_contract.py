@@ -66,9 +66,9 @@ def validate_runtime_plan(plan,refs):
     require(refs['approval'].get('production_purpose')=='bounded_readiness' and refs['approval'].get('workload_scope')=='WP-F0','No formal phase permitted')
     q=refs['proposal'];require(q['execution_id']==plan['execution_id'] and q['identity']==plan['resource_identity'],'Readiness binding differs')
     validate_proposal(refs['approval'],q);bind_workload(refs['approval'],q,refs['workload'])
-    require(plan['panel_sha256']==digest(refs['panel']) and plan['role'] in ('A','B','C','B_eval'),'Panel/role differs')
+    require(plan['panel_sha256']==digest(refs['panel']) and plan['role'] in ('A','B','C','B_eval','C_eval'),'Panel/role differs')
     for case in refs['panel']['cases']:
-        require(case['group']==plan['role'] or (plan['role']=='B_eval' and case['group']=='B'),'Group differs')
+        require(case['group']==plan['role'].split('_')[0],'Group differs')
         for row in case['rows']:
             require(row['dataset']=='biored' and row['split'] in ('train','dev'),'Formal split forbidden')
     return True

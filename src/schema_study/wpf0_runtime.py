@@ -17,7 +17,7 @@ class ReadinessGate:
     def __call__(self,condition,mode,configuration):
         require(self.active and self.case is not None,'Readiness stage inactive')
         require(condition==self.case['condition'] and configuration==self.case['configuration'],'Readiness condition/configuration differs')
-        require(mode==('evaluate' if self.plan['role'] in ('A','B_eval') else 'train'),'Readiness operation differs')
+        require(mode==('evaluate' if self.plan['role'] in ('A','B_eval','C_eval') else 'train'),'Readiness operation differs')
         require(timestamp(utc_now())<timestamp(self.plan['expires_at']),'Readiness authority expired')
         with self.ledger._locked():
             data=self.ledger._load();entry=data['entries'][self.plan['execution_id']]
@@ -89,9 +89,28 @@ def execute_child(gate,index,stage,out):
     verify_seconds=time.perf_counter()-verify_start
     import torch
     torch.cuda.reset_peak_memory_stats();torch.cuda.synchronize();start=time.perf_counter()
-    training=case['group'] in ('B','C') and gate.plan['role']!='B_eval'
-    adapter=case.get('adapter')
+    training=gate.plan['role'] in ('B','C')
+    adapter=None;checkpoint=None
+    if gate.plan['role'].endswith('_eval'):
+        origin=case['checkpoint_origin'];producer=read_bound(origin['producer_manifest']);finished=read_bound(origin['producer_completion'])
+        require(producer['role']==case['group'] and finished['complete'] is True,'Supervised probe producer incomplete')
+        require(producer['readiness_refs']['approval']!=gate.plan['readiness_refs']['approval'],'Checkpoint producer must be a prior allocation')
+        parent_approval=read_bound(producer['readiness_refs']['approval'])
+        require(parent_approval['delegated_work_package']==gate.refs['approval']['delegated_work_package'],'Checkpoint belongs to another work package')
+        with gate.ledger._locked():
+            data=gate.ledger._load();parent=data['entries'][producer['execution_id']]
+            require(parent['state']=='settled' and parent['accounting']['state']=='COMPLETED','Reconcile successful producer before supervised probe')
+        checkpoint=pathlib.Path(origin['checkpoint']['path']).parent;read_bound(origin['checkpoint'])
+        from schema_study.formal_tracks_v2 import _verify_checkpoint
+        _verify_checkpoint(checkpoint)
+        parent_panel=read_bound(producer['readiness_refs']['panel']);parent_case=parent_panel['cases'][origin['case_index']]
+        require(parent_case['condition']==case['condition'] and parent_case['configuration']['scientific']==case['configuration']['scientific'],'Checkpoint scientific identity differs')
+        require(checkpoint==pathlib.Path(producer['output_dir'])/f"case-{origin['case_index']:02d}-reference/checkpoints/step-00000002",'Checkpoint outside exact producer')
+        header=json.loads((checkpoint/'header.json').read_text())
+        require(header['binding']==condition_identity(parent_case['condition'],parent_case['configuration'],producer['panel_sha256']) and header['step']==2,'Checkpoint header differs')
+        if case['group']=='B':adapter=checkpoint/'adapter'
     model,tokenizer=load_runtime(case['condition'],case['configuration'],case['paths'],gate,training=training,adapter=adapter,readiness=True)
+    if checkpoint is not None and case['group']=='C':model.load_state_dict(torch.load(checkpoint/'model.pt',map_location='cpu',weights_only=True),strict=True)
     torch.cuda.synchronize();load=time.perf_counter()-start
     precision=collections_precision(model)
     atomic_json(out/'load.PRIVATE.json',{'seconds':load,'asset_verification_seconds':verify_seconds,'memory':memory(torch),'parameters':precision,'training':training})
@@ -102,6 +121,17 @@ def execute_child(gate,index,stage,out):
         result=[]
         for ordinal,row in enumerate(case['rows']):
             gate(case['condition'],'evaluate',case['configuration'])
+            if case['group']=='C':
+                from schema_study.formal_encoder_v2 import encode_document,check_encoder_limits,decode_heads
+                encoded=encode_document(tokenizer,row);check_encoder_limits(encoded,case['configuration']['runtime'])
+                require(encoded['total_processed_tokens']==row['measured']['input_tokens'],'Encoder inference workload differs')
+                torch.cuda.reset_peak_memory_stats();torch.cuda.synchronize();t=time.perf_counter()
+                with torch.no_grad():a,b,r=model(encoded)
+                torch.cuda.synchronize();seconds=time.perf_counter()-t
+                record={'request_id':row['example_id'],'input_sha256':row['measured']['input_sha256'],'processed_tokens':encoded['total_processed_tokens'],
+                  'source_tokens':encoded['source_token_count'],'schema_tokens':encoded['schema_token_count'],'generated_tokens':0,
+                  'seconds':seconds,'memory':memory(torch),'prediction':decode_heads(a.tolist(),b.tolist(),r.sigmoid().tolist(),row['entity_labels'],row['predicate_labels'],.5)}
+                atomic_json(out/f'request-{ordinal:03d}.PRIVATE.json',record);result.append(record);continue
             encoded=render_tokens(tokenizer,row['messages']);require(digest(encoded['input_ids'])==row['measured']['input_sha256'],'Exact inference tokens changed')
             x=torch.tensor([encoded['input_ids']],device='cuda:0');torch.cuda.reset_peak_memory_stats();torch.cuda.synchronize();t=time.perf_counter()
             require(x.shape[1]+384<=case['configuration']['runtime']['max_context_tokens'],'Full input exceeds bound')
@@ -187,7 +217,7 @@ def main():
     signal.signal(signal.SIGUSR1,stop);signal.signal(signal.SIGTERM,stop)
     if args.case is not None:
         require(args.stage is not None and 0<=args.case<len(gate.refs['panel']['cases']),'Bad child stage')
-        gate.case=gate.refs['panel']['cases'][args.case];gate(gate.case['condition'],'evaluate' if plan['role'] in ('A','B_eval') else 'train',gate.case['configuration'])
+        gate.case=gate.refs['panel']['cases'][args.case];gate(gate.case['condition'],'evaluate' if plan['role'] in ('A','B_eval','C_eval') else 'train',gate.case['configuration'])
         out=root/f'case-{args.case:02d}-{args.stage}';out.mkdir(exist_ok=False)
         try:execute_child(gate,args.case,args.stage,out)
         except BaseException as e:
@@ -203,7 +233,7 @@ def main():
             deadline=time.monotonic()+time_seconds(job['TimeLimit'])-time_seconds(job['RunTime'])
             comparisons=[]
             for i,case in enumerate(gate.refs['panel']['cases']):
-                stages=['inference'] if plan['role'] in ('A','B_eval') else ['reference','resume']
+                stages=['inference'] if plan['role'] in ('A','B_eval','C_eval') else ['reference','resume']
                 for stage in stages:
                     require(deadline-time.monotonic()>180,'Insufficient bounded allocation time for next child')
                     atomic_json(root/'runtime.PRIVATE.json',{'stage':stage,'case_index':i,'complete':False,'failed':False})
