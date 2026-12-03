@@ -81,6 +81,8 @@ class IntegratedBinding:
         from schema_study.prepared_qwen import load_tokenizer, verified_identity, validate_configuration
         validate_configuration(self.refs['model'])
         require(self.refs['model']['seed'] == 13, 'Only seed 13 is accepted')
+        model_config = json.loads((Path(self.refs['model']['checkpoint_path'])/'config.json').read_text())
+        require(self.plan['limits']['max_sequence_tokens'] <= model_config['max_position_embeddings'], 'Sequence exceeds the frozen checkpoint context limit')
         verified_identity(self.refs['model'], tokenizer_only=False)
         self.tokenizer, token_identity = load_tokenizer(self.refs['model'])
         require(token_identity == self.refs['tokenizer']['identity'], 'Tokenizer identity changed')

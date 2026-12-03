@@ -45,9 +45,22 @@ def verbalise_joint(candidate, target, frozen, condition):
 def prediction_adapter(row):
     statuses={'valid_positive':'valid','valid_negative':'valid','parse_failure':'invalid',
               'invalid_label_or_shape':'invalid','runtime_failure':'failed','incomplete_output':'invalid','missing_prediction':'missing'}
+    execution=row.get('execution')
+    if not isinstance(execution,dict) or not execution:raise ValueError('Full execution identity required for semantic population')
     status=statuses[row['status']]
     if status=='valid' and not isinstance(row.get('prediction'),dict):raise ValueError('Valid prediction missing')
-    return {'candidate_id':row['candidate_id'],'condition_id':row['condition'],
+    return {'candidate_id':row['candidate_id'],'condition_id':semantic_condition_id(row['condition'],execution),
             'source_version':row['population_id'],'schema_hash':row['schema_id'],'status':status,
             'relations':row['prediction']['relations'] if status=='valid' else [],
-            'prediction_id':row['request_id'],'adapter_hash':identity(['joint-semantic-adapter/1',statuses])}
+            'prediction_id':identity([row['request_id'],execution]),'adapter_hash':identity(['joint-semantic-adapter/2',statuses])}
+
+
+def semantic_condition_id(condition, execution):
+    """Prevent zero-shot, adapter and prompt-version populations from colliding."""
+    if not isinstance(execution,dict) or not execution:raise ValueError('Execution identity required')
+    return condition+'@'+identity(execution)
+
+
+def expected_slot(candidate_id, condition, population_id, schema_id, execution):
+    return {'candidate_id':candidate_id,'condition_id':semantic_condition_id(condition,execution),
+            'source_version':population_id,'schema_hash':schema_id}

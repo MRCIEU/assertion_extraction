@@ -96,7 +96,7 @@ class CapabilityGateTests(unittest.TestCase):
 
     def test_invalid_prediction_is_not_semantic_negative(self):
         from schema_study.integrated_semantics import prediction_adapter
-        row={'candidate_id':'synthetic','condition':'E0/P0','population_id':'synthetic-population','schema_id':'synthetic-schema','request_id':'synthetic-request','status':'parse_failure','prediction':None}
+        row={'candidate_id':'synthetic','condition':'E0/P0','population_id':'synthetic-population','schema_id':'synthetic-schema','request_id':'synthetic-request','status':'parse_failure','prediction':None,'execution':{'model':'synthetic','adapter':'none'}}
         self.assertEqual(prediction_adapter(row)['status'],'invalid')
         row.update(status='valid_negative',prediction={'relations':[]})
         self.assertEqual(prediction_adapter(row)['status'],'valid')
@@ -137,3 +137,11 @@ class ExposureDecompositionTests(unittest.TestCase):
         result=decompose_unexposed({'unexposed':rows},[c],schema,mapping)
         self.assertEqual(result['causes'],{'zero_training_support':1,'absent_from_principal_population':1})
         self.assertFalse(result['uses_held_out_labels_for_assignment'])
+
+
+class SemanticIdentityTests(unittest.TestCase):
+    def test_learning_settings_do_not_share_population_slot(self):
+        from schema_study.integrated_semantics import semantic_condition_id,expected_slot
+        zero={'model':'synthetic','adapter':'none'};sft={'model':'synthetic','adapter':'synthetic-adapter'}
+        self.assertNotEqual(semantic_condition_id('E0/P0',zero),semantic_condition_id('E0/P0',sft))
+        self.assertEqual(expected_slot('c','E0/P0','p','s',zero)['condition_id'],semantic_condition_id('E0/P0',zero))
