@@ -2,7 +2,7 @@
 # Round-5 one-GPU check. NIL export, no login shell, no srun.
 #SBATCH --job-name=p1-r5
 #SBATCH --partition=workq
-#SBATCH --account=brics.b5ac
+#SBATCH --account=approved-project
 #SBATCH --qos=normal
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -15,8 +15,8 @@
 set -euo pipefail
 set +x
 
-INSPECT=/home/b5ac/freddieyu.b5ac/projects/project_1/environments/training/bin/python
-"$INSPECT" /home/b5ac/freddieyu.b5ac/project_1/scripts/slurm/inspect_env.py gpu
+INSPECT=/approved/research-storage/environments/training/bin/python
+"$INSPECT" /approved/code/scripts/slurm/inspect_env.py gpu
 status=$?
 if [[ "$status" -ne 0 ]]; then
   echo "credential_check=stop" >&2
@@ -31,8 +31,8 @@ fi
 export PATH=/usr/bin:/bin
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
-export PYTHONPATH=/home/b5ac/freddieyu.b5ac/project_1/src
-export SCHEMA_STUDY_STORAGE_ROOT=/home/b5ac/freddieyu.b5ac/projects/project_1
+export PYTHONPATH=/approved/code/src
+export SCHEMA_STUDY_STORAGE_ROOT=/approved/research-storage
 export OMP_NUM_THREADS=8
 export MKL_NUM_THREADS=8
 export OPENBLAS_NUM_THREADS=8
@@ -41,9 +41,9 @@ export TOKENIZERS_PARALLELISM=false
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
 export HF_HUB_DISABLE_IMPLICIT_TOKEN=1
-export SCHEMA_STUDY_GENERATION_ROOT=/home/b5ac/freddieyu.b5ac/projects/project_1/studies/schema_granularity_v1/runs/backend_validation/round5_20261115/generation
-export MPLCONFIGDIR=/home/b5ac/freddieyu.b5ac/projects/project_1/cache/matplotlib
+export SCHEMA_STUDY_GENERATION_ROOT=/approved/research-storage/studies/schema_granularity_v1/runs/backend_validation/round5_20261115/generation
+export MPLCONFIGDIR=/approved/research-storage/cache/matplotlib
 
-PYTHON=/home/b5ac/freddieyu.b5ac/projects/project_1/environments/training/bin/python
-cd /home/b5ac/freddieyu.b5ac/project_1
+PYTHON=/approved/research-storage/environments/training/bin/python
+cd /approved/code
 "$PYTHON" -m schema_study."$1" "${@:2}"

@@ -8,10 +8,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from schema_study.resource_contract import ResourceError, digest
-from schema_study.resource_ledger import ResourceLedger
-from schema_study.resource_phases import bundle
-from schema_study.resource_bridge import stage4c_fields
+from schema_study.execution.resource_contract import ResourceError, digest
+from schema_study.execution.resource_ledger import ResourceLedger
+from schema_study.execution.resource_phases import bundle
+from schema_study.execution.resource_bridge import stage4c_fields
 from test_resource_accounting import fixture, proposal, resign, snapshot, accounting, queue_row, NOW, CREATED
 
 

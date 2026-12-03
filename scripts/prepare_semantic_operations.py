@@ -4,12 +4,11 @@ No source inventory regeneration, neural imports/forward calls, downloads or GPU
 """
 import argparse,collections,gzip,hashlib,json,os,sys
 from pathlib import Path
-from schema_study.semantic_evaluation import (stable_hash,certainty_requests,actual_semantic_workload,
-    fixed_semantic_sample,ATOMIC_RECALL_PROTOCOL,atomic_recall_request)
-from schema_study.source_identification import pair_localisation_request,parse_pair_localisation,PAIR_LOCALISATION_PROTOCOL
-from schema_study.prepared_qwen import load_tokenizer,render_tokens
-from schema_study.resource_workload import combine_manifests,summarize_workload
-from schema_study.resource_contract import digest as resource_digest
+from schema_study.semantics.semantic_evaluation import stable_hash, certainty_requests, actual_semantic_workload, fixed_semantic_sample, ATOMIC_RECALL_PROTOCOL, atomic_recall_request
+from schema_study.datasets.source_identification import pair_localisation_request, parse_pair_localisation, PAIR_LOCALISATION_PROTOCOL
+from schema_study.extraction.prepared_qwen import load_tokenizer, render_tokens
+from schema_study.execution.resource_workload import combine_manifests, summarize_workload
+from schema_study.execution.resource_contract import digest as resource_digest
 
 def digest(path):
     h=hashlib.sha256()

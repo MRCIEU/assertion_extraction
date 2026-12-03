@@ -2,9 +2,9 @@
 import copy,hashlib,json,unittest
 import test_resource_phases as fixtures
 from test_resource_accounting import NOW,CREATED,snapshot
-from schema_study.resource_contract import digest,ResourceError
-from schema_study.resource_ledger import ResourceLedger
-from schema_study.resource_project_amendment import effective_project,reservation_concurrency_limit
+from schema_study.execution.resource_contract import digest,ResourceError
+from schema_study.execution.resource_ledger import ResourceLedger
+from schema_study.execution.resource_project_amendment import effective_project,reservation_concurrency_limit
 
 class ScopedConcurrencyTests(unittest.TestCase):
     def setUp(self):

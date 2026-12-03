@@ -8,9 +8,9 @@ import tempfile
 import threading
 import time
 import unittest
-from schema_study.ledger_lock import ledger_lock
-from schema_study.resource_contract import ResourceError, digest, validate_profile
-from schema_study.resource_ledger import ResourceLedger
+from schema_study.execution.ledger_lock import ledger_lock
+from schema_study.execution.resource_contract import ResourceError, digest, validate_profile
+from schema_study.execution.resource_ledger import ResourceLedger
 from test_resource_accounting import fixture, proposal, snapshot, queue_row, CREATED, NOW
 
 

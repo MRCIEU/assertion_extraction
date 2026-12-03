@@ -7,13 +7,13 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from schema_study.resource_contract import ResourceError, digest
-from schema_study.efficiency_preparation import token_identity
-from schema_study.joint_contract import identity, EXECUTION_FIELDS
-from schema_study.production_acceptance import cache_identity, compare_pairs, require_mode_acceptance
-from schema_study.production_execution import validate_wave, execute_units, execute_wave
-from schema_study.production_waves import pack_waves
-from schema_study.production_readiness import resume_proposal, continuity_proposal, measured_budget
+from schema_study.execution.resource_contract import ResourceError, digest
+from schema_study.extraction.efficiency_preparation import token_identity
+from schema_study.design.joint_contract import identity, EXECUTION_FIELDS
+from schema_study.execution.production_acceptance import cache_identity, compare_pairs, require_mode_acceptance
+from schema_study.execution.production_execution import validate_wave, execute_units, execute_wave
+from schema_study.execution.production_waves import pack_waves
+from schema_study.execution.production_readiness import resume_proposal, continuity_proposal, measured_budget
 
 
 def fixture():
@@ -58,7 +58,7 @@ class ProductionTests(unittest.TestCase):
             metadata=metadata,labels=lambda c:(['Entity'],['Relation']),remaining_seconds=remaining,observe=lambda:{'synthetic':True})
 
     def test_token_only_rows_hydrate_prompt_without_mutating_source(self):
-        from schema_study.production_execution import prepare_wave
+        from schema_study.execution.production_execution import prepare_wave
         b,s,rows=fixture()
         for flag in ('claimed','assets_validated','allocation_validated'):setattr(b,flag,True)
         b.task={'production_wave':{},'rows':{},'population_id':'synthetic-population',
@@ -66,14 +66,14 @@ class ProductionTests(unittest.TestCase):
         b.schema={'schema_id':'synthetic-schema'};b.tokenizer=object()
         rendered=[{'input_ids':r['input_ids'],'rendered_prompt':r.pop('prompt')} for r in rows]
         before=copy.deepcopy(rows)
-        with patch('schema_study.production_execution.read_bound',side_effect=[s,rows]),patch('schema_study.prepared_qwen.render_tokens',side_effect=rendered):
+        with patch('schema_study.execution.production_execution.read_bound',side_effect=[s,rows]),patch('schema_study.extraction.prepared_qwen.render_tokens',side_effect=rendered):
             prepared=prepare_wave(b)
         self.assertTrue(b.task_validated);self.assertEqual(rows,before)
         self.assertEqual([r['prompt'] for r in prepared],[r['rendered_prompt'] for r in rendered])
         self.assertEqual([r['input_ids'] for r in prepared],[r['input_ids'] for r in before])
         for corrupt in ('prompt','input_sha256','input_tokens'):
             altered=copy.deepcopy(before);altered[0][corrupt]='changed'
-            with patch('schema_study.production_execution.read_bound',side_effect=[s,altered]),patch('schema_study.prepared_qwen.render_tokens',side_effect=rendered):
+            with patch('schema_study.execution.production_execution.read_bound',side_effect=[s,altered]),patch('schema_study.extraction.prepared_qwen.render_tokens',side_effect=rendered):
                 with self.assertRaises(ResourceError):prepare_wave(b)
 
     def test_units_publish_independently_with_tokens_and_receipts(self):
@@ -129,19 +129,19 @@ class ProductionTests(unittest.TestCase):
         with self.assertRaises(ResourceError):execute_wave(b,rows,'/unapproved',allocation_deadline=0)
 
     def test_one_model_load_per_claimed_allocation(self):
-        from schema_study.stage4_integrated_execution import IntegratedBinding
+        from schema_study.execution.runtime_binding import IntegratedBinding
         b=IntegratedBinding.__new__(IntegratedBinding)
         for flag in ('claimed','assets_validated','allocation_validated','task_validated'):setattr(b,flag,True)
         b.loaded=False;b.plan={'mode':'inference','resources':{'gpus':1}};b.proposal={'identity':{'adapter':'none'}}
         b.refs={'approval':{},'model':{}};b.tokenizer='synthetic-tokenizer'
         stub=SimpleNamespace(to=lambda device:None)
-        with patch('schema_study.stage4_integrated_execution.validate_approval'),patch('schema_study.stage4_integrated_execution.manifest_check'),patch('schema_study.prepared_qwen.load_verified_model',return_value={'model':stub}) as load:
+        with patch('schema_study.execution.runtime_binding.validate_approval'),patch('schema_study.execution.runtime_binding.manifest_check'),patch('schema_study.extraction.prepared_qwen.load_verified_model',return_value={'model':stub}) as load:
             self.assertIs(b.load_assets(training=False)[0],stub)
             with self.assertRaises(ValueError):b.load_assets(training=False)
             self.assertEqual(load.call_count,1)
 
     def test_hard_kill_recovery_uses_durable_rows_without_retry(self):
-        from schema_study.production_execution import recover_partial
+        from schema_study.execution.production_execution import recover_partial
         _,spec,_=fixture()
         with tempfile.TemporaryDirectory() as d:
             self.run_driver(d)
@@ -157,7 +157,7 @@ class ProductionTests(unittest.TestCase):
 
 class PairTests(unittest.TestCase):
     def records(self):
-        from schema_study.formal_acceptance import ledger_record
+        from schema_study.execution.formal_acceptance import ledger_record
         _,s,rows=fixture();out=[]
         for row,res in zip(rows,result(None,rows,None)):
             ref={k:row[k] for k in ('request_id','candidate_id','condition','schema_id','population_id','prompt_sha256','prompt_version')}
@@ -217,7 +217,7 @@ class PackingTests(unittest.TestCase):
 class ReadinessTests(unittest.TestCase):
     def test_explicit_build_items_do_not_claim_generation_output(self):
         from test_bp1_execution import fixture as plan_fixture
-        from schema_study.bp1_execution import manifest_check
+        from schema_study.execution.bp1_execution import manifest_check
         p=plan_fixture();p.update(mode='inference',production_contract='production-wave-v1')
         p['limits'].update(max_requests=147,prefix_build_requests=3,max_new_tokens=384,max_total_output_tokens=55296)
         manifest_check(p)
@@ -225,7 +225,7 @@ class ReadinessTests(unittest.TestCase):
         with self.assertRaises(ValueError):manifest_check(p)
 
     def test_resume_restoration_is_exact_but_trajectory_has_predeclared_tolerance(self):
-        from schema_study.production_readiness import compare_resume
+        from schema_study.execution.production_readiness import compare_resume
         p=resume_proposal([100000,150000,205624],'a'*64)
         saved={k:'synthetic-digest' for k in p['restore_exact']};saved.update(process_id=1,scheduler_horizon=1171)
         restored={**saved,'process_id':2,'adapter_attachment_count':1}
@@ -266,7 +266,7 @@ class ReadinessTests(unittest.TestCase):
 
     def test_existing_v2_rejects_replacement_approval(self):
         from test_resource_accounting import fixture as resource_fixture, NOW
-        from schema_study.resource_ledger import ResourceLedger
+        from schema_study.execution.resource_ledger import ResourceLedger
         with tempfile.TemporaryDirectory() as d:
             a,p,w,*_=resource_fixture(Path(d));ledger=ResourceLedger(a['ledger_path'],a,p,w);ledger.initialize(now=NOW)
             changed={**a,'approval_id':'replacement'}

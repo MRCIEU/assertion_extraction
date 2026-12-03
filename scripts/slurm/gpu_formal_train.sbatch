@@ -2,7 +2,7 @@
 # Formal BiomedBERT training. NIL export, no login shell, no srun.
 #SBATCH --job-name=p1-train
 #SBATCH --partition=workq
-#SBATCH --account=brics.b5ac
+#SBATCH --account=approved-project
 #SBATCH --qos=normal
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -15,7 +15,7 @@
 set -euo pipefail
 set +x
 
-source /home/b5ac/freddieyu.b5ac/miniforge3/etc/profile.d/conda.sh
+source /approved/conda/etc/profile.d/conda.sh
 conda activate hf-hpc
 
 if [[ -z "${CUDA_VISIBLE_DEVICES:-}" && -z "${SLURM_GPUS_ON_NODE:-}" ]]; then
@@ -25,8 +25,8 @@ fi
 
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
-export PYTHONPATH=/home/b5ac/freddieyu.b5ac/project_1/src
-export SCHEMA_STUDY_STORAGE_ROOT=/home/b5ac/freddieyu.b5ac/projects/project_1
+export PYTHONPATH=/approved/code/src
+export SCHEMA_STUDY_STORAGE_ROOT=/approved/research-storage
 export SCHEMA_STUDY_PROGRAMME=formal_matched_e0_e7
 export OMP_NUM_THREADS=8
 export MKL_NUM_THREADS=8
@@ -34,8 +34,8 @@ export TOKENIZERS_PARALLELISM=false
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
 export HF_HUB_DISABLE_IMPLICIT_TOKEN=1
-export MPLCONFIGDIR=/home/b5ac/freddieyu.b5ac/projects/project_1/cache/matplotlib
+export MPLCONFIGDIR=/approved/research-storage/cache/matplotlib
 
-cd /home/b5ac/freddieyu.b5ac/project_1
+cd /approved/code
 python -m schema_study.formal_train train "$1" "$2" "$3" "$4"
 python -m schema_study.formal_train predict "$1" "$2" "$3" "$4"

@@ -1,10 +1,10 @@
 """Synthetic source parsing and leakage tests; run in CPU data environment."""
 import unittest
 from pathlib import Path
-from schema_study.data import parse_pubtator,apply_separator
-from schema_study.schemas import load_schema
-from schema_study.joint_preparation import prepare_document
-from schema_study.joint_contract import render_messages
+from schema_study.datasets.data import parse_pubtator,apply_separator
+from schema_study.representation.schemas import load_schema
+from schema_study.datasets.joint_preparation import prepare_document
+from schema_study.design.joint_contract import render_messages
 class PreparationTest(unittest.TestCase):
     def test_source_order_and_gold_blind_input(self):
         text='syn|t|Drug disease\nsyn|a|Text.\nsyn\t0\t4\tDrug\tChemicalEntity\tZ\nsyn\t5\t12\tdisease\tDiseaseOrPhenotypicFeature\tA\nsyn\tAssociation\tZ\tA\n'

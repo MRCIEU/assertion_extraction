@@ -4,9 +4,9 @@ import math
 import tempfile
 from pathlib import Path
 import unittest
-from schema_study.resource_contract import digest, ResourceError
-from schema_study.formal_tracks_v2 import configurations
-from schema_study.formal_wave_planning import (build_plan, ready_nodes, estimate_costs, pack_allocations,
+from schema_study.execution.resource_contract import digest, ResourceError
+from schema_study.extraction.joint_extraction import configurations
+from schema_study.execution.experiment_waves import (build_plan, ready_nodes, estimate_costs, pack_allocations,
     resource_projection, reusable_development, reporting_snapshot, semantic_frame, semantic_union_readiness,
     COUNTS, SPLITS, normalise_condition_binding)
 
@@ -137,7 +137,7 @@ class PlanningTests(unittest.TestCase):
         self.assertFalse(reusable_development(full,expected))
 
     def test_existing_report_uses_four_state_contract(self):
-        from schema_study.formal_analysis_v2 import generate_report
+        from schema_study.analysis.condition_comparisons import generate_report
         from test_formal_evaluation_v2 import schema
         with tempfile.TemporaryDirectory(prefix='synthetic-waves-') as root:
             out=generate_report(self.args[0],[],schema(),Path(root)/'empty',planning_plan=self.plan,bootstrap_replicates=2,elapsed_hours=24)

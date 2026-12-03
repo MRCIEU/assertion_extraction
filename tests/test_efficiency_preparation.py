@@ -4,7 +4,7 @@ import json
 import unittest
 import tempfile
 from pathlib import Path
-from schema_study.efficiency_preparation import (token_identity, token_batch, extract_outputs, PrefixSnapshot,
+from schema_study.extraction.efficiency_preparation import (token_identity, token_batch, extract_outputs, PrefixSnapshot,
     kv_bytes, inference_proposal, training_window, ProfileTimings)
 
 
@@ -96,7 +96,7 @@ class EfficiencyTests(unittest.TestCase):
         self.assertEqual(p['max_input_tokens'],sum(range(1,33)))
 
     def test_atomic_output_failure_and_existing_output(self):
-        from schema_study.efficiency_preparation import publish_profile_batch
+        from schema_study.extraction.efficiency_preparation import publish_profile_batch
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp).resolve()/'batch.jsonl'
             with self.assertRaises(ValueError):publish_profile_batch(p,['a','b'],[{'request_id':'a'}])

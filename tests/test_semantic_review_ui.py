@@ -6,11 +6,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from schema_study.semantic_evaluation import parse_atomic_recall, stable_hash
-from schema_study.semantic_review_ui import (build_review_bundle, render_review_html,
+from schema_study.semantics.semantic_evaluation import parse_atomic_recall, stable_hash
+from schema_study.semantics.semantic_review_ui import (build_review_bundle, render_review_html,
     validate_review_decisions, write_private_review, VERSION)
-from schema_study.semantic_source_qc import QC_PROTOCOL, freeze_after_sampled_qc
-from schema_study.source_identification import parse_pair_localisation
+from schema_study.semantics.semantic_source_qc import QC_PROTOCOL, freeze_after_sampled_qc
+from schema_study.datasets.source_identification import parse_pair_localisation
 from test_semantic_operations import fixture
 
 

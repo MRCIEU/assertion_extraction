@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from schema_study.evaluation import select_epoch
+from schema_study.extraction_evaluation.evaluation import select_epoch
 from schema_study.models.schedule import (
     assert_execution_allowed,
     run_accumulated_epoch,

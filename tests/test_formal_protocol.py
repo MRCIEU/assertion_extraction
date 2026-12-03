@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from schema_study.analysis_plan import entity_predicate_interaction, paired_bootstrap
-from schema_study.classification_resources import _ancestor_chain
-from schema_study.entity_hierarchy import (
+from schema_study.analysis.analysis_plan import entity_predicate_interaction, paired_bootstrap
+from schema_study.datasets.classification_resources import _ancestor_chain
+from schema_study.representation.entity_hierarchy import (
     classify_cell_line,
     classify_concept,
     classify_mesh_identifier,
@@ -18,12 +18,12 @@ from schema_study.entity_hierarchy import (
     proposed_global_depth,
     realised_classification,
 )
-from schema_study.predicate_notation import historical_level, load_notation, positive_group_count
-from schema_study.records import publish_collection, publish_file
-from schema_study.semantic_measures import atomic_coverage, loss_decomposition, measurement_identifier, support_distribution
-from schema_study.source_identification import recover_quotation, validate_model_response
-from schema_study.source_integrity import collection_complete, inspect_jsonl, population_difference
-from schema_study.verbalisation import prompt_label, verbalise
+from schema_study.representation.predicate_notation import historical_level, load_notation, positive_group_count
+from schema_study.datasets.records import publish_collection, publish_file
+from schema_study.semantics.semantic_measures import atomic_coverage, loss_decomposition, measurement_identifier, support_distribution
+from schema_study.datasets.source_identification import recover_quotation, validate_model_response
+from schema_study.execution.source_integrity import collection_complete, inspect_jsonl, population_difference
+from schema_study.semantics.verbalisation import prompt_label, verbalise
 
 ROOT = Path(__file__).resolve().parents[1]
 

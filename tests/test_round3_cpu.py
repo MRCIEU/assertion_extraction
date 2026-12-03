@@ -3,14 +3,14 @@
 import random
 from pathlib import Path
 
-from schema_study.evaluation import (
+from schema_study.extraction_evaluation.evaluation import (
     BOOTSTRAP_SEED,
     bootstrap_paired_mean_difference,
     document_resample_indices,
     formal_bootstrap_from_config,
     load_formal_bootstrap,
 )
-from schema_study.execution_plan import execution_rows
+from schema_study.execution.execution_plan import execution_rows
 from schema_study.models.checkpoints import CheckpointBook, threshold_for_epoch
 from schema_study.models.schedule import (
     learning_rate_at_step,
@@ -18,7 +18,7 @@ from schema_study.models.schedule import (
     plan_optimizer_groups,
     run_accumulated_epoch,
 )
-from schema_study.review import REVIEW_SEED
+from schema_study.legacy.review import REVIEW_SEED
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -70,7 +70,7 @@ def test_one_document_sample_is_shared_inside_a_comparison(monkeypatch):
         calls.append(seed)
         return original(n_documents, n_draws, seed)
 
-    monkeypatch.setattr("schema_study.evaluation.document_resample_indices", wrapped)
+    monkeypatch.setattr("schema_study.extraction_evaluation.evaluation.document_resample_indices", wrapped)
     documents = ["d1"]
     bundled = {"13": {"a": _rows("d1", True), "b": _rows("d1", False)}}
     bootstrap_paired_mean_difference(bundled, documents, ["A"], condition_a="a", condition_b="b", n_draws=2, seed=100)
@@ -200,7 +200,7 @@ def test_execution_dependencies_cover_84_predictions_without_authorizing_them():
 
 def test_smoke_permit_rejects_formal_and_held_out_data(tmp_path):
     from schema_study.models.schedule import ROUND_MODEL_EXECUTION_PERMITTED
-    from schema_study.smoke import SmokeConfigError, assert_smoke_config
+    from schema_study.legacy.smoke import SmokeConfigError, assert_smoke_config
 
     output = str(tmp_path / "studies" / "schema_granularity_v1" / "runs" / "smoke" / "round3")
     good = {

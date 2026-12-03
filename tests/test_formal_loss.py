@@ -1,7 +1,7 @@
 """Selected/dense loss and gradients for unequal-length examples; tensors only."""
 from types import SimpleNamespace
 import unittest
-from schema_study.assistant_loss import assistant_position_loss
+from schema_study.extraction.assistant_loss import assistant_position_loss
 
 
 class FormalLossTests(unittest.TestCase):

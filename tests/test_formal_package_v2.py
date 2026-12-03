@@ -1,8 +1,8 @@
 import json,sqlite3,tempfile,unittest
 from pathlib import Path
-from schema_study.formal_package_v2 import make_matrix,validate_schema,iter_examples,write_json,VERSION
-from schema_study.joint_contract import identity
-from schema_study.integrated_prompt import INSTRUCTIONS
+from schema_study.design.study_package import make_matrix,validate_schema,iter_examples,write_json,VERSION
+from schema_study.design.joint_contract import identity
+from schema_study.extraction.integrated_prompt import INSTRUCTIONS
 
 def schema():
     return {'schema_id':'synthetic-schema','levels':[

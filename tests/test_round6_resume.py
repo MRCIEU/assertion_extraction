@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from schema_study.batch_plan import (
+from schema_study.legacy.batch_plan import (
     adopted_answers,
     batches_to_execute,
     classify_attempt,
     freeze_manifest,
 )
-from schema_study.process_record import process_directory, summarize_processes, write_process_json
+from schema_study.execution.process_record import process_directory, summarize_processes, write_process_json
 
 
 def _requests(n: int) -> list[dict]:
@@ -25,7 +25,7 @@ def _requests(n: int) -> list[dict]:
 
 
 def _answer(request_id: str, candidate_id: str, prompt: str) -> dict:
-    from schema_study.batch_plan import prompt_sha256
+    from schema_study.legacy.batch_plan import prompt_sha256
 
     return {
         "request_id": request_id,

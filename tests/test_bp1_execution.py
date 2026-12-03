@@ -10,10 +10,10 @@ import types
 import unittest
 from unittest.mock import patch
 
-from schema_study.bp1_execution import (ExecutionBlocked, allocation_check, digest, file_checks,
+from schema_study.execution.bp1_execution import (ExecutionBlocked, allocation_check, digest, file_checks,
                                        manifest_check, memory_mib, proposed_gpu_hours, sbatch_argv,
                                        slurm_fields, time_seconds)
-from schema_study.bp1_smoke import check_population
+from schema_study.execution.bp1_smoke import check_population
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -78,10 +78,20 @@ class ManifestTests(unittest.TestCase):
 
     def test_disabled_cli_before_neural_import(self):
         env={**os.environ,"PYTHONPATH":str(ROOT/"src"),"PYTHONDONTWRITEBYTECODE":"1"}
-        result=subprocess.run([sys.executable,"-m","schema_study.bp1_runtime","inference_smoke",str(ROOT/"configs/execution/inference_smoke.disabled.json")],env=env,text=True,capture_output=True)
+        code = """import runpy, sys
+sys.argv = ['runtime', 'inference_smoke', sys.argv[1]]
+try:
+    runpy.run_module('schema_study.execution.bp1_runtime', run_name='__main__')
+except SystemExit as exc:
+    assert exc.code == 2
+    assert 'torch' not in sys.modules
+    raise
+else:
+    raise AssertionError('Disabled manifest executed')
+"""
+        result=subprocess.run([sys.executable,"-c",code,str(ROOT/"configs/execution/inference_smoke.disabled.json")],env=env,text=True,capture_output=True,timeout=15)
         self.assertEqual(result.returncode,2)
         self.assertIn("BLOCKED",result.stderr)
-        self.assertNotIn("torch",sys.modules)
 
     def test_resource_and_workload_boundaries(self):
         for section,key,value in [("resources","gpus",2),("resources","nodes",2),("resources","cpus",True),("resources","gres","gpu:1"),("resources","walltime_seconds",1201),("limits","max_requests",0),("limits","max_total_output_tokens",1),("limits","max_steps",1)]:
@@ -135,7 +145,7 @@ class PopulationTests(unittest.TestCase):
 class BackendBoundaryTests(unittest.TestCase):
     def test_stage4b_adapter_has_no_online_fallback(self):
         from schema_study.models.qwen_backend import load_prepared_qwen
-        with patch.dict(sys.modules, {'schema_study.prepared_qwen':None}),self.assertRaises(ModuleNotFoundError):
+        with patch.dict(sys.modules, {'schema_study.extraction.prepared_qwen':None}),self.assertRaises(ModuleNotFoundError):
             load_prepared_qwen({'seed':13})
 
     def test_stage4b_adapter_uses_one_verified_loader_and_cuda_device(self):
@@ -144,11 +154,11 @@ class BackendBoundaryTests(unittest.TestCase):
         class Model:
             def to(self,device):
                 calls.append(('device',device));return self
-        bridge=types.ModuleType('schema_study.prepared_qwen')
+        bridge=types.ModuleType('schema_study.extraction.prepared_qwen')
         bridge.validate_configuration=lambda config:calls.append(('validate',config['seed']))
         bridge.load_tokenizer=lambda config:('synthetic_tokenizer',{})
         bridge.load_verified_model=lambda config:{'model':Model()}
-        with patch.dict(sys.modules,{'schema_study.prepared_qwen':bridge}):
+        with patch.dict(sys.modules,{'schema_study.extraction.prepared_qwen':bridge}):
             model,tokenizer=load_prepared_qwen({'seed':13})
             self.assertEqual(tokenizer,'synthetic_tokenizer')
             self.assertEqual(calls,[('validate',13),('device','cuda:0')])

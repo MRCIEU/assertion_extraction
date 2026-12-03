@@ -1,7 +1,7 @@
 from pathlib import Path
 import tempfile
 import unittest
-from schema_study.storage_preservation import inventory,verify_readback
+from schema_study.preservation.storage_preservation import inventory,verify_readback
 
 
 class PreservationTests(unittest.TestCase):

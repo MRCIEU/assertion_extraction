@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from schema_study import semantic_certainty_workflow as w
-from schema_study.semantic_evaluation import CERTAINTY_PROTOCOL, cache_key, certainty_result
+from schema_study.semantics.semantic_evaluation import CERTAINTY_PROTOCOL, cache_key, certainty_result
 
 
 def synthetic_inventory():

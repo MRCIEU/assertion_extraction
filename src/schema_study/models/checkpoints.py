@@ -9,7 +9,7 @@ from __future__ import annotations
 import copy
 from typing import Mapping
 
-from schema_study.evaluation import select_common_threshold, select_epoch
+from schema_study.extraction_evaluation.evaluation import select_common_threshold, select_epoch
 
 
 REQUIRED_RESUME_FIELDS = (

@@ -4,7 +4,7 @@
 # GPU training and generation exit 3 until the approval file matches the manifest.
 #SBATCH --job-name=p1-hf
 #SBATCH --partition=workq
-#SBATCH --account=brics.b5ac
+#SBATCH --account=approved-project
 #SBATCH --qos=normal
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -16,14 +16,14 @@
 set -euo pipefail
 set +x
 
-source /home/b5ac/freddieyu.b5ac/miniforge3/etc/profile.d/conda.sh
+source /approved/conda/etc/profile.d/conda.sh
 conda activate hf-hpc
 
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
-export PYTHONPATH=/home/b5ac/freddieyu.b5ac/project_1/src
-export SCHEMA_STUDY_STORAGE_ROOT=/home/b5ac/freddieyu.b5ac/projects/project_1
+export PYTHONPATH=/approved/code/src
+export SCHEMA_STUDY_STORAGE_ROOT=/approved/research-storage
 export TOKENIZERS_PARALLELISM=false
 
-cd /home/b5ac/freddieyu.b5ac/project_1
+cd /approved/code
 python -m schema_study.production_dispatch "$@"

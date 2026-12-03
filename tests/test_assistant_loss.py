@@ -1,7 +1,7 @@
 """Synthetic tensor arithmetic only: no neural model constructed or loaded."""
 from types import SimpleNamespace
 import unittest
-from schema_study.assistant_loss import assistant_position_loss
+from schema_study.extraction.assistant_loss import assistant_position_loss
 
 
 class AssistantLossTests(unittest.TestCase):

@@ -1,6 +1,6 @@
 from datetime import datetime,timezone,timedelta
 import unittest
-from schema_study.storage_readiness import preflight,identity,safe_concurrent_capacity,measured_size,scenarios
+from schema_study.preservation.storage_readiness import preflight,identity,safe_concurrent_capacity,measured_size,scenarios
 
 
 class StorageTests(unittest.TestCase):

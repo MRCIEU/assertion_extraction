@@ -7,3 +7,7 @@ __pycache__/
 .venv/
 local/settings.yaml
 local/*.local.yaml
+
+local/*.env
+local/site.json
+*.PRIVATE.*

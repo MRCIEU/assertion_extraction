@@ -21,8 +21,8 @@ def tensor_dependencies():
     import torch
     from schema_study import production_lora as training
 
-from schema_study.bp1_smoke import execute_backend
-from schema_study.stage4_integrated_execution import IntegratedBinding
+from schema_study.execution.bp1_smoke import execute_backend
+from schema_study.execution.runtime_binding import IntegratedBinding
 
 
 class TensorFixture:
@@ -79,7 +79,7 @@ def tensor_runtime():
         for name in ('max_memory_allocated', 'max_memory_reserved'):
             stack.enter_context(patch.object(torch.cuda, name, return_value=0))
         stack.enter_context(patch.object(torch.cuda, 'is_available', return_value=False))
-        stack.enter_context(patch('schema_study.smoke_observation.gpu_process_memory', return_value={'available': False}))
+        stack.enter_context(patch('schema_study.execution.smoke_observation.gpu_process_memory', return_value={'available': False}))
         yield
 
 
@@ -103,9 +103,9 @@ def test_actual_fresh_smoke_chain_attaches_once_and_preserves_presentations(tmp_
             'limits': {'micro_batch_size': 1, 'max_steps': 2, 'max_examples': 32,
                        'max_sequence_tokens': 4, 'max_total_input_tokens': 128}}
     with tensor_runtime(), \
-         patch('schema_study.prepared_qwen.load_verified_model', return_value={'model': model}), \
-         patch('schema_study.stage4_integrated_execution.validate_approval'), \
-         patch('schema_study.stage4_integrated_execution.manifest_check'), \
+         patch('schema_study.extraction.prepared_qwen.load_verified_model', return_value={'model': model}), \
+         patch('schema_study.execution.runtime_binding.validate_approval'), \
+         patch('schema_study.execution.runtime_binding.manifest_check'), \
          patch.object(training, 'attach_lora', wraps=training.attach_lora) as attach:
         metrics = execute_backend(plan, rows, binding(model, plan), tmp_path)
     assert attach.call_count == len(model.injections) == 1
@@ -133,7 +133,7 @@ def test_actual_fresh_smoke_chain_attaches_once_and_preserves_presentations(tmp_
 
 @pytest.mark.parametrize('preinjected', [False, True])
 def test_resume_restores_without_replacing_adapter(preinjected):
-    from schema_study.assistant_loss import assistant_position_loss
+    from schema_study.extraction.assistant_loss import assistant_position_loss
     configuration = training.production_configuration(micro_batch_size=1, effective_batch_size=16)
     batches = [training.collate_rows([{'input_ids': [0, 1, 2, 3], 'prompt_tokens': 2}]) for _ in range(32)]
     with tensor_runtime():
@@ -161,7 +161,7 @@ def test_resume_restores_without_replacing_adapter(preinjected):
 
 
 def test_frozen_qwen3_8b_expected_trainable_count():
-    from schema_study.smoke_observation import expected_lora_parameters
+    from schema_study.execution.smoke_observation import expected_lora_parameters
     config = SimpleNamespace(hidden_size=4096, num_attention_heads=32,
         num_key_value_heads=8, head_dim=128, intermediate_size=12288, num_hidden_layers=36)
     assert expected_lora_parameters(config) == 43646976

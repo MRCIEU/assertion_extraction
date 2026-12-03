@@ -3,7 +3,7 @@
 # It prints presence flags only. It does not print values, lengths, or hashes.
 #SBATCH --job-name=p1-env-nil
 #SBATCH --partition=workq
-#SBATCH --account=brics.b5ac
+#SBATCH --account=approved-project
 #SBATCH --qos=normal
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -14,8 +14,8 @@
 
 set -u
 set +x
-PYTHON=/home/b5ac/freddieyu.b5ac/projects/project_1/environments/analysis/bin/python
-INSPECT=/home/b5ac/freddieyu.b5ac/project_1/scripts/slurm/inspect_env.py
+PYTHON=/approved/research-storage/environments/analysis/bin/python
+INSPECT=/approved/code/scripts/slurm/inspect_env.py
 echo "interpreter=absolute"
 echo "startup_files_sourced=no"
 "$PYTHON" "$INSPECT" batch

@@ -2,13 +2,13 @@
 import contextlib,copy,json,sys,tempfile,types,unittest
 from unittest.mock import patch
 from pathlib import Path
-from schema_study.formal_tracks_v2 import (configurations,validate_configuration,require_gate,
+from schema_study.extraction.joint_extraction import (configurations,validate_configuration,require_gate,
     condition_identity,ordered_examples,checkpoint_header,validate_checkpoint_header,
     PredictionStore,train,evaluate,snapshot_predictions,atomic_json,_file_hash,_verify_checkpoint,
     encoder_weight_policy,BIOMEDBERT_REVISION,BIOMEDBERT_BIN_SHA256,BIOMEDBERT_BIN_BYTES)
-from schema_study.formal_encoder_v2 import window_ranges,align_mentions,encode_document,encode_source,encode_schema,schema_text,label_targets,decode_heads,check_encoder_limits
-from schema_study.joint_contract import mark_source
-from schema_study.integrated_prompt import render_messages
+from schema_study.models.joint_encoder import window_ranges,align_mentions,encode_document,encode_source,encode_schema,schema_text,label_targets,decode_heads,check_encoder_limits
+from schema_study.design.joint_contract import mark_source
+from schema_study.extraction.integrated_prompt import render_messages
 
 
 class SyntheticTokenizer:
@@ -144,8 +144,8 @@ class FormalTracksTests(unittest.TestCase):
              'entity_labels':['Gene','Disease'],'predicate_labels':['P']}
         gate=lambda *a:{'authorised':True,'allocation_verified':True,'reservation_id':'synthetic','identity_sha256':'synthetic'}
         with tempfile.TemporaryDirectory() as d,patch.dict(sys.modules,{'torch':torch}), \
-             patch('schema_study.formal_tracks_v2.load_runtime',return_value=(model,FakeTokenizer())), \
-             patch('schema_study.prepared_qwen.render_tokens',return_value={'input_ids':[1,2,3]}):
+             patch('schema_study.extraction.joint_extraction.load_runtime',return_value=(model,FakeTokenizer())), \
+             patch('schema_study.extraction.prepared_qwen.render_tokens',return_value={'input_ids':[1,2,3]}):
             result=evaluate(condition,config,{},[row],d,gate,data_identity='synthetic')
             self.assertEqual(result['expected_examples'],1);self.assertFalse(result['scientific_result_accepted'])
             record=json.loads(PredictionStore(d,identity_for_store(condition,config)).path(row['example_id']).read_text())
@@ -154,7 +154,7 @@ class FormalTracksTests(unittest.TestCase):
 
 
 def identity_for_store(condition,config):
-    from schema_study.joint_contract import identity
+    from schema_study.design.joint_contract import identity
     return identity([condition_identity(condition,config,'synthetic'),str(None)])
 
 

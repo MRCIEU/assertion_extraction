@@ -2,8 +2,8 @@
 import csv,gzip,io,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
-from schema_study.classification_resources import load_gene_metadata,load_hgnc_groups,load_obo_class_graph
-from schema_study.resource_download import fetch_resource
+from schema_study.datasets.classification_resources import load_gene_metadata,load_hgnc_groups,load_obo_class_graph
+from schema_study.execution.resource_download import fetch_resource
 
 class MetadataReaderTests(unittest.TestCase):
     def test_gene_xrefs_and_missing_species_not_guessed(self):
@@ -32,7 +32,7 @@ class DownloadTests(unittest.TestCase):
             root=Path(d).resolve()
             with self.assertRaises(ValueError):fetch_resource({**self.record(),'url':'https://example.org/synthetic?private=id'},root)
             response=io.BytesIO(b'four');response.headers={};response.url='https://example.org/synthetic'
-            with patch('schema_study.resource_download.urlopen',return_value=response):
+            with patch('schema_study.execution.resource_download.urlopen',return_value=response):
                 with self.assertRaises(ValueError):fetch_resource(self.record(),root)
             self.assertFalse((root/'synthetic.bin').exists())
     def test_existing_file_is_not_overwritten(self):

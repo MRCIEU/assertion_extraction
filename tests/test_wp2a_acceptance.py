@@ -1,9 +1,9 @@
 import copy
 import unittest
-from schema_study.wp2a_acceptance import normalized_result,paired_audit,linear_value,cost_cells,packed_plan
-from schema_study.joint_contract import parse_output
-from schema_study.resource_contract import ResourceError
-from schema_study.production_acceptance import cache_identity
+from schema_study.execution.profiling_acceptance import normalized_result,paired_audit,linear_value,cost_cells,packed_plan
+from schema_study.design.joint_contract import parse_output
+from schema_study.execution.resource_contract import ResourceError
+from schema_study.execution.production_acceptance import cache_identity
 
 class AuditTests(unittest.TestCase):
     def fixture(self):

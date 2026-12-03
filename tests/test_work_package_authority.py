@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from schema_study.resource_contract import ResourceError, digest
-from schema_study.resource_phases import frozen_retry_key, bundle, validate_phase
-from schema_study.work_package_authority import validate_authority, validate_derived_attempt, delegated_profile_permitted
+from schema_study.execution.resource_contract import ResourceError, digest
+from schema_study.execution.resource_phases import frozen_retry_key, bundle, validate_phase
+from schema_study.execution.work_package_authority import validate_authority, validate_derived_attempt, delegated_profile_permitted
 from test_resource_accounting import fixture, proposal, resign, NOW, CREATED
 
 

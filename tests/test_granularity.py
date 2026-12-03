@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from schema_study.granularity import (
+from schema_study.representation.granularity import (
     candidate_type_changes,
     compare_identifiers,
     displayed_entity_type,
@@ -13,7 +13,7 @@ from schema_study.granularity import (
     predicate_information,
     structural_hierarchy_errors,
 )
-from schema_study.schemas import load_schema
+from schema_study.representation.schemas import load_schema
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -75,7 +75,7 @@ def test_observation_counts_do_not_change_the_reference_probability():
 
 
 def test_zero_native_entropy_has_an_undefined_retained_fraction():
-    from schema_study.schemas import Label, Schema
+    from schema_study.representation.schemas import Label, Schema
 
     label = Label("ONLY", "Only", ("ONLY",))
     schema = Schema(
@@ -98,7 +98,7 @@ def test_zero_native_entropy_has_an_undefined_retained_fraction():
 
 
 def test_entity_mapping_comes_from_the_configuration_file():
-    from schema_study.contexts import load_entity_configuration
+    from schema_study.legacy.contexts import load_entity_configuration
 
     raw = load_entity_configuration(ROOT)
     assert raw["entity_levels"]["E1"]["merge"]["GeneOrGeneProduct"] == "Molecular_Entity"
@@ -133,7 +133,7 @@ def test_identifier_coverage_rejects_a_matching_count_with_the_wrong_ids():
 def test_published_granularity_is_unchanged_by_the_entity_configuration():
     import json
 
-    published_path = Path("/home/b5ac/freddieyu.b5ac/projects/project_1/studies/schema_granularity_v1/reports/representation_granularity/granularity_measurements.json")
+    published_path = Path("/approved/research-storage/studies/schema_granularity_v1/reports/representation_granularity/granularity_measurements.json")
     published = json.loads(published_path.read_text(encoding="utf-8"))
     for corpus, schema in (("biored", biored()), ("drugprot", drugprot())):
         block = published["predicates"][corpus]

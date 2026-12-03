@@ -30,6 +30,6 @@ Sentence certainty uses the accepted raw regression scale and preprocessing; it 
 
 ## Statistical interpretation
 
-The current [analysis implementation](../src/schema_study/formal_analysis_v2.py) uses whole-document paired resampling for within-corpus comparisons. It requires identical comparison spaces and matched evaluation units; optional common-document analyses disclose their exclusions. Entity and predicate contrasts use valid hierarchy relationships, not numeric distances between level identifiers.
+The current [analysis implementation](../src/schema_study/analysis/condition_comparisons.py) uses whole-document paired resampling for within-corpus comparisons. It requires identical comparison spaces and matched evaluation units; optional common-document analyses disclose their exclusions. Entity and predicate contrasts use valid hierarchy relationships, not numeric distances between level identifiers.
 
 Bootstrap intervals describe test-document sampling uncertainty, not training-seed variability. Cross-corpus gaps are descriptive because BioRED and BC8 documents are not matched. Cross-model differences combine learning, architecture and implementation differences. Report class support, population restrictions and unavailable measurements alongside any quantitative contrast. Follow the [reporting guide](scientific_reporting.md) when interpreting partial or complete results.

@@ -3,7 +3,7 @@ import copy
 import json
 import unittest
 
-from schema_study.formal_evaluation_v2 import adapt_prediction, evaluate_condition, project_target, projection_maps
+from schema_study.extraction_evaluation.joint_scoring import adapt_prediction, evaluate_condition, project_target, projection_maps
 
 
 def schema():

@@ -1,8 +1,8 @@
 """Synthetic-only nested-budget, edge workload and restricted restoration tests."""
 import copy,importlib.util,json,tempfile,unittest
 from pathlib import Path
-from schema_study.resource_contract import ResourceError,digest
-from schema_study.wpf0c_contract import family_cost,validate_authority,validate_attempt
+from schema_study.execution.resource_contract import ResourceError,digest
+from schema_study.execution.encoder_validation_contract import family_cost,validate_authority,validate_attempt
 from test_wpf0 import ReadinessTests
 from test_formal_resource_workload_v2 import FormalClassificationWorkloadTests
 
@@ -44,8 +44,8 @@ class EdgeAccountingTests(FormalClassificationWorkloadTests):
 class RestrictedCheckpointTests(unittest.TestCase):
     def test_restricted_optimizer_rng_roundtrip_and_next_update(self):
         import torch
-        from schema_study.formal_tracks_v2 import _save_checkpoint,_load_checkpoint,checkpoint_header,_seed,_capture_rng
-        from schema_study.wpf0_runtime import tensor_digest
+        from schema_study.extraction.joint_extraction import _save_checkpoint,_load_checkpoint,checkpoint_header,_seed,_capture_rng
+        from schema_study.execution.model_validation import tensor_digest
         _seed(13,torch);m=torch.nn.Linear(2,1);opt=torch.optim.AdamW(m.parameters(),lr=.01);sch=torch.optim.lr_scheduler.LambdaLR(opt,lambda _:1)
         x=torch.tensor([[1.,2.]]);m(x).square().mean().backward();opt.step();sch.step();opt.zero_grad()
         with tempfile.TemporaryDirectory() as d:
@@ -59,7 +59,7 @@ class RestrictedCheckpointTests(unittest.TestCase):
 
     def test_cross_window_all_mentions_and_joint_gradients(self):
         import torch,types
-        from schema_study.formal_encoder_v2 import build_joint_encoder,joint_loss
+        from schema_study.models.joint_encoder import build_joint_encoder,joint_loss
         class Base(torch.nn.Module):
             def __init__(self):super().__init__();self.config=types.SimpleNamespace(hidden_size=2);self.embed=torch.nn.Embedding(20,2)
             def forward(self,input_ids,attention_mask):return types.SimpleNamespace(last_hidden_state=self.embed(input_ids))
@@ -71,7 +71,7 @@ class RestrictedCheckpointTests(unittest.TestCase):
         self.assertEqual(float(model.entity_head.weight.grad.abs().sum()),0)
         self.assertGreater(float(model.predicate_head.weight.grad.abs().sum()),0)
         for token in (1,4,5,6,7):self.assertGreater(float(base.embed.weight.grad[token].abs().sum()),0)
-        from schema_study.formal_encoder_v2 import label_targets
+        from schema_study.models.joint_encoder import label_targets
         self.assertEqual(label_targets({'entity_a_type':'Entity','entity_b_type':'Entity','relations':['r1','r2']},['Entity'],['r1','r2'])[2],[1.,1.])
 
 if __name__=='__main__':unittest.main()

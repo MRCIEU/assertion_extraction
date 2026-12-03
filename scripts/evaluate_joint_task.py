@@ -2,7 +2,7 @@
 """Evaluate one frozen condition without loading any neural model."""
 import argparse,gzip,json,os
 from pathlib import Path
-from schema_study.joint_evaluation import evaluate
+from schema_study.extraction_evaluation.joint_evaluation import evaluate
 
 def read(path):
     opener=gzip.open if path.suffix=='.gz' else open

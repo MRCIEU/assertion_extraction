@@ -6,9 +6,9 @@ import torch
 import transformers
 from transformers.cache_utils import DynamicCache
 from transformers.generation.utils import GenerationMixin
-from schema_study.efficiency_preparation import PrefixSnapshot, token_batch, token_identity, ForwardTimings
-from schema_study.production_inference import transformers_generate_tokens
-from schema_study.joint_contract import parse_output
+from schema_study.extraction.efficiency_preparation import PrefixSnapshot, token_batch, token_identity, ForwardTimings
+from schema_study.extraction.production_inference import transformers_generate_tokens
+from schema_study.design.joint_contract import parse_output
 
 
 def identity():

@@ -4,11 +4,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from test_semantic_operations import fixture
-from schema_study.semantic_evaluation import stable_hash,parse_atomic_recall
-from schema_study.semantic_runtime import validate_request,runtime_row,parse_semantic,seal_results,verify_results,SemanticBinding
-from schema_study.semantic_sampling import stratified_sample,unannotated_positive_frame
-from schema_study.semantic_source_qc import select_source_review,freeze_after_sampled_qc,QC_PROTOCOL
-from schema_study.semantic_readiness import interpret_nli_sanity,certainty_inventory_proposal
+from schema_study.semantics.semantic_evaluation import stable_hash,parse_atomic_recall
+from schema_study.semantics.semantic_runtime import validate_request,runtime_row,parse_semantic,seal_results,verify_results,SemanticBinding
+from schema_study.semantics.semantic_sampling import stratified_sample,unannotated_positive_frame
+from schema_study.semantics.semantic_source_qc import select_source_review,freeze_after_sampled_qc,QC_PROTOCOL
+from schema_study.semantics.semantic_readiness import interpret_nli_sanity,certainty_inventory_proposal
 
 
 def candidates(n=50):
@@ -20,7 +20,7 @@ def candidates(n=50):
 class RuntimeTests(unittest.TestCase):
     def row(self):
         d,c,q,raw,req,atom=fixture();q.update(split='dev',input_tokens=2,input_ids_sha256=stable_hash([1,2]))
-        with patch('schema_study.prepared_qwen.render_tokens',return_value={'input_ids':[1,2],'prompt_tokens':2,'rendered_prompt':'synthetic prompt'}):
+        with patch('schema_study.extraction.prepared_qwen.render_tokens',return_value={'input_ids':[1,2],'prompt_tokens':2,'rendered_prompt':'synthetic prompt'}):
             row=runtime_row(q,'localisation',None)
         return row,raw
     def test_exact_source_and_prompt_required(self):
@@ -28,7 +28,7 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaises(ValueError):validate_request(q,'localisation')
     def test_token_identity_cannot_change(self):
         row,_=self.row()
-        with patch('schema_study.prepared_qwen.render_tokens',return_value={'input_ids':[1,3],'prompt_tokens':2,'rendered_prompt':'synthetic'}):
+        with patch('schema_study.extraction.prepared_qwen.render_tokens',return_value={'input_ids':[1,3],'prompt_tokens':2,'rendered_prompt':'synthetic'}):
             with self.assertRaises(ValueError):runtime_row(row['semantic_request'],'localisation',None)
     def test_semantic_parser_keeps_unavailable_and_incomplete(self):
         row,_=self.row()
@@ -53,12 +53,12 @@ class RuntimeTests(unittest.TestCase):
             ledger.write_text('changed')
             with self.assertRaises(ValueError):verify_results(p,execution)
     def test_semantic_class_inherits_existing_load_and_ledger_claim(self):
-        from schema_study.stage4_integrated_execution import IntegratedBinding
+        from schema_study.execution.runtime_binding import IntegratedBinding
         self.assertIs(SemanticBinding.load_assets,IntegratedBinding.load_assets)
         self.assertIs(SemanticBinding.claim_existing_reservation,IntegratedBinding.claim_existing_reservation)
         self.assertIsNot(SemanticBinding.classify_output,IntegratedBinding.classify_output)
     def test_preparation_enforces_accepted_source_and_approved_token_workload(self):
-        from schema_study.bp1_execution import digest
+        from schema_study.execution.bp1_execution import digest
         row,_=self.row();q=row['semantic_request']
         with tempfile.TemporaryDirectory() as t:
             p=Path(t);requests=p/'requests.json';requests.write_text(json.dumps([q]))
@@ -72,7 +72,7 @@ class RuntimeTests(unittest.TestCase):
                   'condition':{'setting':'zero_shot','split':'dev','entity':'not_applicable','predicate':'not_applicable','dataset':'biored'}}
             binding.workload={'units':[{'unit_id':'synthetic-unit','items':[item]}]}
             binding.claimed=binding.assets_validated=binding.allocation_validated=True
-            with patch('schema_study.prepared_qwen.render_tokens',return_value={'input_ids':[1,2],'prompt_tokens':2,'rendered_prompt':'synthetic prompt'}):
+            with patch('schema_study.extraction.prepared_qwen.render_tokens',return_value={'input_ids':[1,2],'prompt_tokens':2,'rendered_prompt':'synthetic prompt'}):
                 self.assertEqual(binding.prepare_task(),[row]);self.assertTrue(binding.task_validated)
                 item['input_sha256']='changed'
                 with self.assertRaises(ValueError):binding.prepare_task()

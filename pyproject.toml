@@ -29,6 +29,9 @@ generation = [
 
 [project.scripts]
 schema-study = "schema_study.cli:main"
+schema-study-prepare = "schema_study.design.study_package:main"
+schema-study-evaluate = "schema_study.extraction_evaluation.joint_scoring:main"
+schema-study-analyse = "schema_study.analysis.condition_comparisons:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

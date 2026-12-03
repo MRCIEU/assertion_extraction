@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from schema_study.entity_classification import identifier_family, load_mesh_descriptors, summarise_mappings
-from schema_study.predicate_alternatives import load_alternatives, partition_errors, partition_information
-from schema_study.records import publish_file
-from schema_study.schemas import load_schema
-from schema_study.sentences import segment_document, terminal_punctuation_sentences
-from schema_study.source_integrity import inspect_jsonl, population_difference
-from schema_study.source_references import source_spans
+from schema_study.representation.entity_classification import identifier_family, load_mesh_descriptors, summarise_mappings
+from schema_study.representation.predicate_alternatives import load_alternatives, partition_errors, partition_information
+from schema_study.datasets.records import publish_file
+from schema_study.representation.schemas import load_schema
+from schema_study.datasets.sentences import segment_document, terminal_punctuation_sentences
+from schema_study.execution.source_integrity import inspect_jsonl, population_difference
+from schema_study.datasets.source_references import source_spans
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from schema_study.formal_analysis_v2 import generate_report, granularity_interaction, paired_difference, semantic_specificity, analyse_common_effects
+from schema_study.analysis.condition_comparisons import generate_report, granularity_interaction, paired_difference, semantic_specificity, analyse_common_effects
 from test_formal_evaluation_v2 import evaluate, gold, perfect, schema
 
 

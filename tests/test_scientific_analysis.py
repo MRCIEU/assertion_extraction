@@ -5,15 +5,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from schema_study.joint_contract import EXECUTION_FIELDS, identity
-from schema_study.scientific_analysis import (
+from schema_study.design.joint_contract import EXECUTION_FIELDS, identity
+from schema_study.legacy.two_setting_analysis import (
     analysis_rows, evaluate_cell, planned_matrix, mapped_cell, shared_targets,
     semantic_summary, document_metric_blocks, certainty_outcome_rows)
-from schema_study.scientific_statistics import (
+from schema_study.legacy.two_setting_statistics import (
     primary_comparisons, pooled_f1, paired_document_contrast, paired_randomisation,
     holm_family, certainty_population, certainty_curves, fit_certainty_association,
     fixed_document_sample)
-from schema_study.scientific_reporting import consolidate, sha256, markdown_tables
+from schema_study.legacy.historical_reporting import consolidate, sha256, markdown_tables
 
 
 def fixture():

@@ -4,13 +4,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from schema_study.semantic_evaluation import MeasurementCache, stable_hash
-from schema_study.semantic_formal72 import (
+from schema_study.semantics.semantic_evaluation import MeasurementCache, stable_hash
+from schema_study.semantics.evaluation_population import (
     GROUPS, FORMAL_VERSION, bind_formal_matrix, prediction_occurrence,
     observed_positive_union, bind_frozen_reference_sample,
     deduplicate_measurements, incremental_workload,
 )
-from schema_study.semantic_sampling import stratified_sample, PROTOCOL
+from schema_study.semantics.semantic_sampling import stratified_sample, PROTOCOL
 
 
 def matrix():

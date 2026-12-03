@@ -1,13 +1,13 @@
 """Synthetic-only semantic graph, partition and validation regression tests."""
 import math
 import unittest
-from schema_study.entity_candidates import (Category,native_category,conservative_step,
+from schema_study.datasets.entity_candidates import (Category,native_category,conservative_step,
     project_local,calibrated_schedules,graph_frontiers,ancestor_sets,mesh_frontiers)
-from schema_study.partition_measures import (entropy_bits,partition_transition,
+from schema_study.representation.partition_measures import (entropy_bits,partition_transition,
     information_ratio,type_pair_baseline,weighted_counts)
-from schema_study.validation import mention_identity_reasons
-from schema_study.archive_metadata import parse_index,parse_ledger
-from schema_study.asset_recovery import RecoveryError
+from schema_study.legacy.validation import mention_identity_reasons
+from schema_study.preservation.archive_metadata import parse_index,parse_ledger
+from schema_study.preservation.asset_recovery import RecoveryError
 
 def cat(name,native='SYNTHETIC_TYPE',identity=None):
     return Category(native,(identity or name,),(name,),'synthetic category')

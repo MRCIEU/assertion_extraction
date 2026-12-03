@@ -7,8 +7,8 @@ execution permit allows it.
 from __future__ import annotations
 
 from schema_study.models.schedule import assert_execution_allowed
-from schema_study.predictions import parse_prediction_text
-from schema_study.schemas import Schema
+from schema_study.extraction_evaluation.predictions import parse_prediction_text
+from schema_study.representation.schemas import Schema
 
 STUDY_GENERATION = {
     "temperature": 0,

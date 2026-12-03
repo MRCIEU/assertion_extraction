@@ -1,6 +1,6 @@
 """Synthetic train-only closed partition checks."""
 import unittest
-from schema_study.closed_entity_schema import *
+from schema_study.representation.closed_entity_schema import *
 
 def prop(name):return {'relation':'class','terms':[name],'names':[name]}
 def rec(k,name,split='train'):return {'key':k,'split':split,'proposals':[{'relation':'native','terms':['CellLine'],'names':['CellLine']},prop(name)]}

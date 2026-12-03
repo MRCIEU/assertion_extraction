@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from schema_study.production_runtime import (
+from schema_study.execution.production_runtime import (
     development_boundary_complete,
     development_evaluation_identity,
     development_request_key,
@@ -47,7 +47,7 @@ def test_same_step_different_weights_differ():
 
 
 def test_historical_principal_identity_is_unchanged():
-    from schema_study.production_plan import _historical_principal
+    from schema_study.execution.production_plan import _historical_principal
 
     assert _historical_principal("qwen8b", "biored", "E0", "P0", 13)["task_id"] == "c4057ec5116a397b"
 
@@ -61,7 +61,7 @@ def test_prompt_and_parser_bind_the_ledger():
 
 
 def test_incomplete_metric_is_not_a_score():
-    from schema_study.production_runtime import training_status
+    from schema_study.execution.production_runtime import training_status
 
     assert training_status(12, 12, False) == "valid_continuation_required"
 
@@ -80,7 +80,7 @@ def test_unfinished_final_boundary_stays_open(tmp_path: Path):
 
 
 def test_direct_and_mapped_share_an_arm_but_not_a_training_id():
-    from schema_study.incremental_metrics import comparison_arm
+    from schema_study.extraction_evaluation.incremental_metrics import comparison_arm
 
     direct = {"task_id": "direct-model", "family": "principal_training", "predicate": "P0", "seed": 13, "fraction": None}
     mapped = {"task_id": "mapped-model", "family": "principal_training", "predicate": "P3", "seed": 13, "fraction": None}

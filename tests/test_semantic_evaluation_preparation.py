@@ -4,16 +4,16 @@ import copy
 import tempfile
 import unittest
 from pathlib import Path
-from schema_study.semantic_evaluation import (
+from schema_study.semantics.semantic_evaluation import (
     ATOM_PROTOCOL, CERTAINTY_PROTOCOL, NLI_PROTOCOL, MeasurementCache, stable_hash, cache_key,
     certainty_requests, certainty_encoding, certainty_result, nli_request, nli_result,
     nli_encoding, atomic_pair_plan, graph_completeness, assertion_support,
     validate_atomic_source, evaluation_population, coverage_summary, resource_handoff,
     finding_certainty_links, support_pair_plan, decomposition_request, adapt_prediction_ledger,
 )
-from schema_study.source_identification import prepare_source_inventory, accept_localised_finding
-from schema_study.verbalisation import verbalise_schema_assertion, verbalise
-from schema_study.semantic_measures import measurement_identifier
+from schema_study.datasets.source_identification import prepare_source_inventory, accept_localised_finding
+from schema_study.semantics.verbalisation import verbalise_schema_assertion, verbalise
+from schema_study.semantics.semantic_measures import measurement_identifier
 
 
 def fixture():

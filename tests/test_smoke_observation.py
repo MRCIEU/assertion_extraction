@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
-from schema_study.smoke_observation import require_permissions,SmokeObservation,expected_lora_parameters,inference_accounting_gate
+from schema_study.execution.smoke_observation import require_permissions,SmokeObservation,expected_lora_parameters,inference_accounting_gate
 
 class ObservationTests(unittest.TestCase):
     def test_both_permissions_are_required_for_exact_execution(self):

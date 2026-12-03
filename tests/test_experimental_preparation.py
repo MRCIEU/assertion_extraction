@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from schema_study.analysis_plan import analysis_catalogue, micro_f1_bootstrap, stratum_difference
-from schema_study.experimental_preparation import _draw, _level_detail
-from schema_study.learning_conditions import (
+from schema_study.analysis.analysis_plan import analysis_catalogue, micro_f1_bootstrap, stratum_difference
+from schema_study.legacy.experimental_preparation import _draw, _level_detail
+from schema_study.legacy.learning_conditions import (
     bm25_index,
     condition_counts,
     principal_conditions,
@@ -14,8 +14,8 @@ from schema_study.learning_conditions import (
     select_demonstrations,
     sft_example,
 )
-from schema_study.semantic_measures import match_findings, match_multilabel
-from schema_study.verbalisation import verbalise
+from schema_study.semantics.semantic_measures import match_findings, match_multilabel
+from schema_study.semantics.verbalisation import verbalise
 
 
 def test_displayed_levels_follow_the_proposed_inventory_and_keep_the_native_type():

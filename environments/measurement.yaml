@@ -1,9 +1,9 @@
 name: hf-hpc
 purpose: CPU execution of the small certainty and verification models
 installer: conda
-prefix: /home/b5ac/freddieyu.b5ac/miniforge3/envs/hf-hpc
+prefix: /approved/conda/envs/hf-hpc
 python: "3.10.19"
-activation: source /home/b5ac/freddieyu.b5ac/miniforge3/etc/profile.d/conda.sh && conda activate hf-hpc
+activation: source /approved/conda/etc/profile.d/conda.sh && conda activate hf-hpc
 packages:
   torch: "2.9.1"
   transformers: "4.57.5"

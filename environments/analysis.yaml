@@ -1,7 +1,7 @@
 name: analysis
 purpose: data, evaluation, figures, and review tables
 installer: venv
-prefix: /home/b5ac/freddieyu.b5ac/projects/project_1/environments/analysis
+prefix: /approved/research-storage/environments/analysis
 python: "3.12"
 packages:
   numpy: 2.2.6

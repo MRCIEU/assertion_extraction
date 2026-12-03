@@ -1,17 +1,17 @@
 """Synthetic-only readiness authority and guard regression."""
 import copy,hashlib,json,tempfile,unittest
 from pathlib import Path
-from schema_study.resource_contract import ResourceError,digest
-from schema_study.resource_phases import frozen_retry_key
-from schema_study.wpf0_contract import validate_authority,validate_attempt
-from schema_study.formal_tracks_v2 import configurations,validate_configuration,load_runtime
+from schema_study.execution.resource_contract import ResourceError,digest
+from schema_study.execution.resource_phases import frozen_retry_key
+from schema_study.execution.model_validation_contract import validate_authority,validate_attempt
+from schema_study.extraction.joint_extraction import configurations,validate_configuration,load_runtime
 
 class ReadinessTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)
         def doc(name,x):
             p=self.root/name;p.write_text(json.dumps(x));return {'path':str(p),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
-        self.doc=doc;source=doc('source.json',{'synthetic':True});permission=doc('permission.json',{'eligible':True,'account':'sscm013902','partition':'gpu','qos':'normal','allowed_gres':['gpu:rtx_3090:1'],'max_project_concurrency':2})
+        self.doc=doc;source=doc('source.json',{'synthetic':True});permission=doc('permission.json',{'eligible':True,'account':'approved-project','partition':'gpu','qos':'normal','allowed_gres':['gpu:rtx_3090:1'],'max_project_concurrency':2})
         env=doc('envelope.json',{'state':'approved','maximum_additional_gpu_seconds':10800})
         self.grant={'state':'approved','version':'wpf0-delegated-authority-v1','work_package_id':'WP-F0','source':source,'resource_permission':permission,
           'ledger_path':str(self.root/'ledger.json'),'project_id':'synthetic','project_ceiling':21600,'max_concurrency':2,'maximum_additional_gpu_seconds':10800,
@@ -23,7 +23,7 @@ class ReadinessTests(unittest.TestCase):
         identity={'repository_commit':'a'*40,'model':'synthetic','environment':'synthetic'}
         self.unit={'unit_id':'fixture','kind':'inference','identity':identity,'items':[],'conditions':[{'dataset':'biored','split':'dev'}],
           'requests':1,'input_tokens':5,'output_tokens':3,'training_steps':0,'training_examples':0,'target_tokens':0,'max_input_tokens_per_request':5,'max_output_tokens_per_request':3,'max_sequence_tokens':8}
-        resource={'account':'sscm013902','partition':'gpu','qos':'normal','gpus':1,'gres':'gpu:rtx_3090:1','cpus':4,'memory_mib':32768,'min_gpu_memory_mib':23000,'walltime_seconds':1200}
+        resource={'account':'approved-project','partition':'gpu','qos':'normal','gpus':1,'gres':'gpu:rtx_3090:1','cpus':4,'memory_mib':32768,'min_gpu_memory_mib':23000,'walltime_seconds':1200}
         self.profile={'compatible_resources_by_mode':{'inference':{'rtx3090':resource}}}
         self.grant.update(permitted_profile_sha256=[digest(self.profile)],workloads={'A':{'mode':'inference','frozen_units':{'fixture':frozen_retry_key(self.unit)},'scientific_identity':{k:v for k,v in identity.items() if k!='repository_commit'}}})
         self.proposal={'unit_ids':['fixture'],'identity':identity,'logical_workloads':['A'],'gpu_profile':'rtx3090','walltime_seconds':1200}

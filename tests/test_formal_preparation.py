@@ -5,15 +5,15 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from schema_study.resource_contract import ResourceError,digest
-from schema_study.formal_preparation import fixed_development,inference_shards,verify_schedule,bound_resource_workload
-from schema_study.formal_checkpoint import IDENTITY_FIELDS,publish_checkpoint,inspect_checkpoint,resume_spec
-from schema_study.formal_training import accumulation_objective
-from schema_study.formal_acceptance import completeness,accepted_unit_receipt,reusable_unit,validate_formal_adapter
+from schema_study.execution.resource_contract import ResourceError,digest
+from schema_study.legacy.formal_preparation import fixed_development,inference_shards,verify_schedule,bound_resource_workload
+from schema_study.preservation.formal_checkpoint import IDENTITY_FIELDS,publish_checkpoint,inspect_checkpoint,resume_spec
+from schema_study.legacy.formal_training import accumulation_objective
+from schema_study.execution.formal_acceptance import completeness,accepted_unit_receipt,reusable_unit,validate_formal_adapter
 from schema_study.models.schedule import learning_rate_at_step
-from schema_study.bp1_execution import digest as file_digest
-from schema_study.formal_planning import proposed_waves
-from schema_study.resource_workload import combine_manifests
+from schema_study.execution.bp1_execution import digest as file_digest
+from schema_study.execution.formal_planning import proposed_waves
+from schema_study.execution.resource_workload import combine_manifests
 
 
 def fixture(training=False):
@@ -143,7 +143,7 @@ class AcceptanceTests(unittest.TestCase):
                  ('invalid_label_or_shape','{"entity_a_type":"UNKNOWN","entity_b_type":"Entity","relations":[]}',True,'completed','eos'),
                  ('parse_failure','not-json',True,'completed','eos'),('incomplete_output','{}',False,'completed','length'),('runtime_failure',None,False,'failed',None)]
         rows=[]
-        from schema_study.joint_contract import parse_output
+        from schema_study.design.joint_contract import parse_output
         for i,(status,raw,complete,process,finish) in enumerate(outputs):
             parsed=parse_output(raw,['Entity'],['RELATED_TO'],execution_status=process,complete=complete)
             rows.append({'request_id':str(i),'raw_output':raw,'output_complete':complete,'execution_status':process,'finish_reason':finish,'execution':execution[str(i)],**parsed})

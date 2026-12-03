@@ -3,8 +3,8 @@ import copy,json,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 from schema_study import semantic_evaluation as s
-from schema_study.source_identification import pair_localisation_request,parse_pair_localisation
-from schema_study.integrated_semantics import category_representation,semantic_candidate_union
+from schema_study.datasets.source_identification import pair_localisation_request,parse_pair_localisation
+from schema_study.semantics.integrated_semantics import category_representation,semantic_candidate_union
 
 
 def fixture():

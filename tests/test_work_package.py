@@ -2,9 +2,9 @@
 import copy,hashlib,json,multiprocessing
 from unittest.mock import patch
 import pytest
-from schema_study.resource_contract import digest,ResourceError
-from schema_study.resource_ledger import ResourceLedger
-from schema_study.gpu_selection import select_inference,submit_selected,allocation_overlap
+from schema_study.execution.resource_contract import digest,ResourceError
+from schema_study.execution.resource_ledger import ResourceLedger
+from schema_study.legacy.gpu_selection import select_inference,submit_selected,allocation_overlap
 import test_resource_phases as phases
 from test_resource_phases import compete,bind
 from test_resource_accounting import NOW,CREATED,snapshot
@@ -56,7 +56,7 @@ def test_policy_prefers_a100_and_only_falls_back_when_warranted():
     assert select_inference(near,now=NOW)['profile']=='a100'
     far=evidence('2030-01-01T13:00:00+00:00','2030-01-01T12:01:00+00:00')
     assert select_inference(far,now=NOW)['profile']=='rtx3090'
-    with patch('schema_study.stage4_integrated_execution.submit',return_value={'synthetic':True}) as submit:
+    with patch('schema_study.execution.runtime_binding.submit',return_value={'synthetic':True}) as submit:
         submit_selected({'a100':'a','rtx3090':'r'},far,'repo','logs',now=NOW)
         submit.assert_called_once_with('r','repo','logs')
     with pytest.raises(ResourceError):select_inference({**near,'already_submitted':True},now=NOW)

@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from schema_study.adapter_numeric import mapped_keys
-from schema_study.checkpoint_roles import release_evidence_complete, role_weights, selected_checkpoint
-from schema_study.input_acceptance import (
+from schema_study.extraction.adapter_numeric import mapped_keys
+from schema_study.preservation.checkpoint_roles import release_evidence_complete, role_weights, selected_checkpoint
+from schema_study.datasets.input_acceptance import (
     assess_context_record,
     assess_population,
     classify_equivalence,
@@ -12,8 +12,8 @@ from schema_study.input_acceptance import (
     reuse_decision,
     type_marker_reasons,
 )
-from schema_study.programme_closure import assess_prompt_requests, merge_acceptance, resolve_equivalence
-from schema_study.scientific_coverage import canonical_counts, completion_allowed, coverage_report
+from schema_study.legacy.programme_closure import assess_prompt_requests, merge_acceptance, resolve_equivalence
+from schema_study.extraction_evaluation.scientific_coverage import canonical_counts, completion_allowed, coverage_report
 
 
 def _row(candidate: str, levels: tuple[str, ...] = tuple(f"E{i}" for i in range(9))) -> dict:
@@ -136,7 +136,7 @@ def test_parameter_name_collision_is_rejected_before_export():
 
 
 def test_snapshot_marker_is_the_execution_revision(tmp_path: Path):
-    from schema_study.production_plan import executing_revision
+    from schema_study.execution.production_plan import executing_revision
 
     snapshot = tmp_path / "execution_snapshots" / "abc"
     snapshot.mkdir(parents=True)
@@ -147,7 +147,7 @@ def test_snapshot_marker_is_the_execution_revision(tmp_path: Path):
 
 
 def test_execution_snapshot_is_not_a_storage_collision():
-    from schema_study.paths import get_paths, overlaps
+    from schema_study.execution.paths import get_paths, overlaps
 
     storage = Path("/lus/lfs1aip2/projects/b5ac/project_1")
     snapshot = storage / "execution_snapshots" / "4e29f048bcd72427ec097c080521971d9f91a269"
@@ -189,7 +189,7 @@ def test_prompt_acceptance_is_independent_and_checks_request_identity():
     assert cleared["acceptance"]["prompts_passed"] is False
     row = {
         "candidate_id": "a", "dataset": "biored", "entity_level": "E0", "predicate_level": "P0",
-        "rendered": "prompt", "rendered_sha256": __import__("schema_study.batch_plan", fromlist=["prompt_sha256"]).prompt_sha256("prompt"),
+        "rendered": "prompt", "rendered_sha256": __import__("schema_study.legacy.batch_plan", fromlist=["prompt_sha256"]).prompt_sha256("prompt"),
         "request_id": "biored:a:E0:P0",
     }
     assert assess_prompt_requests([row, dict(row)], {"a"}, "E0", "P0")["passed"] is False
@@ -198,9 +198,9 @@ def test_prompt_acceptance_is_independent_and_checks_request_identity():
 
 
 def test_controller_binds_a_predecessor_that_finishes_later(tmp_path: Path):
-    from schema_study.input_acceptance import FROZEN_CONCEPT_SHA256
-    from schema_study.production_dispatch import bind_resolved_artifact
-    from schema_study.production_runtime import resolve_task_equivalence
+    from schema_study.datasets.input_acceptance import FROZEN_CONCEPT_SHA256
+    from schema_study.execution.production_dispatch import bind_resolved_artifact
+    from schema_study.execution.production_runtime import resolve_task_equivalence
 
     artifact = tmp_path / "checkpoint.pt"
     artifact.write_bytes(b"weights")
@@ -244,7 +244,7 @@ def test_predecessor_completion_resolves_without_another_validation_run():
 
 
 def test_validated_checkpoint_exit_is_continuation_not_terminal():
-    from schema_study.production_runtime import reconcile_entry
+    from schema_study.execution.production_runtime import reconcile_entry
 
     continued = reconcile_entry(
         {"state": "running", "attempts": 7},
@@ -268,8 +268,8 @@ def test_validated_checkpoint_exit_is_continuation_not_terminal():
 
 
 def test_rolling_checkpoint_and_population_count_do_not_accept_a_cell(tmp_path: Path):
-    from schema_study.programme_closure import assess_prediction_rows, continuation_is_verified, publish_ledger_acceptance
-    from schema_study.scientific_coverage import _cell_accepted
+    from schema_study.legacy.programme_closure import assess_prediction_rows, continuation_is_verified, publish_ledger_acceptance
+    from schema_study.extraction_evaluation.scientific_coverage import _cell_accepted
 
     output = tmp_path / "train"
     output.mkdir()
@@ -288,7 +288,7 @@ def test_rolling_checkpoint_and_population_count_do_not_accept_a_cell(tmp_path: 
     (ledger / "predictions.jsonl").write_text('{"candidate_id": "a", "dataset": "biored"}\n', encoding="utf-8")
     publish_ledger_acceptance(ledger, "biored", [{"candidate_id": "a", "dataset": "biored"}], {"a"})
     (ledger / "predictions.jsonl").write_text('{"candidate_id": "changed", "dataset": "biored"}\n', encoding="utf-8")
-    from schema_study.programme_closure import ledger_acceptance_valid
+    from schema_study.legacy.programme_closure import ledger_acceptance_valid
 
     assert ledger_acceptance_valid(ledger, "biored") is False
     supplementary = {**task, "output": str(ledger), "source_family": "schema_conditioned_lora", "family": "adapter_inference"}
@@ -298,7 +298,7 @@ def test_rolling_checkpoint_and_population_count_do_not_accept_a_cell(tmp_path: 
 
 
 def test_continuation_keeps_matching_optimiser_and_selected_weights_apart():
-    from schema_study.path_verification import continuation_package, selected_adapter
+    from schema_study.execution.path_verification import continuation_package, selected_adapter
 
     saved = {"step": 4, "scheduler": {"step": 4}, "optimizer": {"state": 1}, "adapter": {"last": 1}, "best_adapter": {"best": 1}}
     assert continuation_package(saved)["adapter"] == {"last": 1}
@@ -312,7 +312,7 @@ def test_continuation_keeps_matching_optimiser_and_selected_weights_apart():
 
 
 def test_repeated_same_step_continuation_blocks_and_advancement_does_not():
-    from schema_study.production_runtime import reconcile_entry
+    from schema_study.execution.production_runtime import reconcile_entry
 
     first = reconcile_entry(
         {"state": "running", "attempts": 1},
@@ -350,7 +350,7 @@ def test_repeated_same_step_continuation_blocks_and_advancement_does_not():
 
 
 def test_finished_ledger_is_accepted_without_rerunning_inference(tmp_path: Path):
-    from schema_study.programme_closure import _assess_ledger_file, ledger_acceptance_valid, publish_ledger_acceptance
+    from schema_study.legacy.programme_closure import _assess_ledger_file, ledger_acceptance_valid, publish_ledger_acceptance
 
     ledger = tmp_path / "predictions.jsonl"
     ledger.write_text('{"candidate_id": "a", "dataset": "biored", "output_status": "valid", "predicted_labels": ["x"]}\n', encoding="utf-8")
@@ -365,7 +365,7 @@ def test_finished_ledger_is_accepted_without_rerunning_inference(tmp_path: Path)
 
 
 def test_prompt_cell_does_not_require_a_training_seed(tmp_path: Path):
-    from schema_study.scientific_coverage import _cell_accepted
+    from schema_study.extraction_evaluation.scientific_coverage import _cell_accepted
 
     cell = {"model": "qwen8b", "dataset": "drugprot", "entity": "native", "predicate": "P0", "strategy": "zero_shot"}
     task = {"output": str(tmp_path), "family": "zero_shot", "model": "qwen8b", "dataset": "drugprot"}
@@ -373,8 +373,8 @@ def test_prompt_cell_does_not_require_a_training_seed(tmp_path: Path):
 
 
 def test_prompt_preparation_is_submitted_ahead_of_bulk_training():
-    from schema_study.production_plan import MAX_QUEUED_JOBS
-    from schema_study.production_runtime import controller_decisions
+    from schema_study.execution.production_plan import MAX_QUEUED_JOBS
+    from schema_study.execution.production_runtime import controller_decisions
 
     prompt = {"task_id": "prompt-prep", "family": "input_preparation", "role": "mesh_ancestor_v1_prompts", "dataset": "biored", "model": None, "resources": {"gpus": 0}, "statuses": []}
     training = {"task_id": "train-cell", "family": "principal_training", "dataset": "drugprot", "model": "biomedbert", "entity": "native", "predicate": "P0", "seed": 13, "resources": {"gpus": 1}, "statuses": []}
@@ -385,8 +385,8 @@ def test_prompt_preparation_is_submitted_ahead_of_bulk_training():
 
 
 def test_prompt_validation_waits_until_preparation_finishes():
-    from schema_study.production_plan import MAX_QUEUED_JOBS
-    from schema_study.production_runtime import controller_decisions
+    from schema_study.execution.production_plan import MAX_QUEUED_JOBS
+    from schema_study.execution.production_runtime import controller_decisions
 
     preparation = {"task_id": "prep", "family": "input_preparation", "role": "mesh_ancestor_v1_prompts", "dataset": "biored", "resources": {"gpus": 0}, "statuses": []}
     validation = {"task_id": "check", "family": "input_validation", "role": "mesh_ancestor_v1_prompts", "dataset": "biored", "resources": {"gpus": 0}, "statuses": []}
@@ -395,7 +395,7 @@ def test_prompt_validation_waits_until_preparation_finishes():
 
 
 def test_model_input_acceptance_requires_every_population():
-    from schema_study.input_acceptance import model_inputs_complete
+    from schema_study.datasets.input_acceptance import model_inputs_complete
 
     one = {"E8/P0/train": {"rows": 1}}
     assert model_inputs_complete(one) is False
@@ -409,7 +409,7 @@ def test_model_input_acceptance_requires_every_population():
 
 
 def test_missing_loss_is_not_continuation_progress():
-    from schema_study.path_verification import adapter_names_match, continuation_advanced
+    from schema_study.execution.path_verification import adapter_names_match, continuation_advanced
 
     assert continuation_advanced(10, 11, []) is False
     assert continuation_advanced(10, 11, [0.2]) is True
@@ -419,7 +419,7 @@ def test_missing_loss_is_not_continuation_progress():
 
 
 def test_missing_step_metadata_cannot_continue_indefinitely():
-    from schema_study.production_runtime import reconcile_entry
+    from schema_study.execution.production_runtime import reconcile_entry
 
     first = reconcile_entry(
         {"state": "running", "attempts": 1},
@@ -441,7 +441,7 @@ def test_missing_step_metadata_cannot_continue_indefinitely():
 
 
 def test_population_acceptance_is_not_scientific_provenance():
-    from schema_study.programme_closure import assess_scientific_provenance
+    from schema_study.legacy.programme_closure import assess_scientific_provenance
 
     task = {"family": "final_evaluation", "dataset": "biored", "model": "biomedbert", "predicate": "P0", "schema_predicate": "P1"}
     missing = assess_scientific_provenance(
@@ -467,8 +467,8 @@ def test_population_acceptance_is_not_scientific_provenance():
 
 
 def test_pre_horizon_checkpoint_releases_path_verification(tmp_path: Path):
-    from schema_study.production_plan import MAX_QUEUED_JOBS
-    from schema_study.production_runtime import controller_decisions
+    from schema_study.execution.production_plan import MAX_QUEUED_JOBS
+    from schema_study.execution.production_runtime import controller_decisions
 
     source = tmp_path / "train"
     source.mkdir()

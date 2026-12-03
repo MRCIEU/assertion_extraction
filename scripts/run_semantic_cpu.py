@@ -4,7 +4,7 @@ import json
 import os
 import time
 from pathlib import Path
-from schema_study.semantic_evaluation import run_encoder_cpu,stable_hash
+from schema_study.semantics.semantic_evaluation import run_encoder_cpu, stable_hash
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--manifest',type=Path,required=True);args=p.parse_args()

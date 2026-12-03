@@ -3,7 +3,7 @@ import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
-from schema_study.scientific_reporting import plot, synthetic_gallery
+from schema_study.legacy.historical_reporting import plot, synthetic_gallery
 
 
 @unittest.skipUnless(importlib.util.find_spec('matplotlib'), 'matplotlib unavailable in this interpreter')

@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from schema_study import formal_tracks_v2 as tracks
-from schema_study.checkpoint_retention import inspect,export_final,atomic,digest
-from schema_study.formal_governance_v2 import verify_checkpoint_receipts
-from schema_study.resource_contract import ResourceError
+from schema_study.preservation.checkpoint_retention import inspect,export_final,atomic,digest
+from schema_study.execution.experiment_governance import verify_checkpoint_receipts
+from schema_study.execution.resource_contract import ResourceError
 
 
 class State:

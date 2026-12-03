@@ -3,7 +3,7 @@ import copy
 import importlib.util
 import unittest
 
-from schema_study.semantic_analysis72 import (
+from schema_study.semantics.comparative_analysis import (
     paired_semantic_contrast, synthetic_glm_verification, validate_occurrences,
     weighted_semantic_estimates,
 )

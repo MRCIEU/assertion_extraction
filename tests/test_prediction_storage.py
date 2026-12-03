@@ -2,9 +2,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from schema_study.checkpoint_retention import atomic,digest,identity
-from schema_study.prediction_storage import pack_predictions,iter_packed
-from schema_study.formal_evaluation_v2 import read_predictions
+from schema_study.preservation.checkpoint_retention import atomic,digest,identity
+from schema_study.preservation.prediction_storage import pack_predictions,iter_packed
+from schema_study.extraction_evaluation.joint_scoring import read_predictions
 
 
 class PredictionStorageTests(unittest.TestCase):

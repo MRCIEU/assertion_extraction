@@ -5,15 +5,15 @@
       "release_id": "BIORED_2022-04-07_sha256-c3032230bd89",
       "sources": [
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/BioRED/BIORED_2022-04-07_sha256-c3032230bd89/extracted/BioRED/Train.PubTator",
+          "path": "/approved/research-storage/data/raw/BioRED/BIORED_2022-04-07_sha256-c3032230bd89/extracted/BioRED/Train.PubTator",
           "sha256": "472cf3a38aa1732c08918e561a86a28d331b80ecddc7f77b3de02cc705181b81"
         },
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/BioRED/BIORED_2022-04-07_sha256-c3032230bd89/extracted/BioRED/Dev.PubTator",
+          "path": "/approved/research-storage/data/raw/BioRED/BIORED_2022-04-07_sha256-c3032230bd89/extracted/BioRED/Dev.PubTator",
           "sha256": "504f8c8be806606d519b6c360f3164ff89dbfa5610f603bafe662ab2605bca76"
         },
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/BioRED/BIORED_2022-04-07_sha256-c3032230bd89/extracted/BioRED/Test.PubTator",
+          "path": "/approved/research-storage/data/raw/BioRED/BIORED_2022-04-07_sha256-c3032230bd89/extracted/BioRED/Test.PubTator",
           "sha256": "91d478f1e67d310f49d7797e3ea731c97ac1d8f6275245fde5b9dd12c4551c16"
         }
       ],
@@ -90,7 +90,7 @@
       "release_id": "BC8_BIOREDIRECT_2025-01-22_sha256-29aa0b2060f9",
       "sources": [
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/BioRED_BC8/BC8_BIOREDIRECT_2025-01-22_sha256-29aa0b2060f9/extracted/datasets/bioredirect/bioredirect_bc8_test.pubtator",
+          "path": "/approved/research-storage/data/raw/BioRED_BC8/BC8_BIOREDIRECT_2025-01-22_sha256-29aa0b2060f9/extracted/datasets/bioredirect/bioredirect_bc8_test.pubtator",
           "sha256": "64e8fa95b0094f3e3c749a6bb63f5b429842af6f52d6ac62cb2db1dad9187715"
         }
       ],
@@ -155,35 +155,35 @@
       "release_id": "zenodo-5119892",
       "sources": [
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/training/drugprot_training_abstracs.tsv",
+          "path": "/approved/research-storage/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/training/drugprot_training_abstracs.tsv",
           "sha256": "d98e670748cbeb0afcd057e5bfc68125da287201b072e41e28d8fe5f8ef3a248"
         },
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/training/drugprot_training_entities.tsv",
+          "path": "/approved/research-storage/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/training/drugprot_training_entities.tsv",
           "sha256": "38e4bebac46815f9dc17af3792792ca077f348acdefee3545a5a95540d161786"
         },
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/training/drugprot_training_relations.tsv",
+          "path": "/approved/research-storage/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/training/drugprot_training_relations.tsv",
           "sha256": "97e7b3ca2b9fdc8bc762d459a1e64cbd6e94850e5b8f2cd1e57229a8833f08e3"
         },
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/development/drugprot_development_abstracs.tsv",
+          "path": "/approved/research-storage/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/development/drugprot_development_abstracs.tsv",
           "sha256": "dc9a9deb6c4e37bc67380b888718689f3f11edc4e09de838891674d6565d89b8"
         },
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/development/drugprot_development_entities.tsv",
+          "path": "/approved/research-storage/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/development/drugprot_development_entities.tsv",
           "sha256": "212c88668c611edf067ae39f052494febbb8dcb2fc81af8160507a4a176c667e"
         },
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/development/drugprot_development_relations.tsv",
+          "path": "/approved/research-storage/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/development/drugprot_development_relations.tsv",
           "sha256": "6df63c08a7e1ae50d9bf32a2c91eeec641e9b879cfd3b1a4cec15b0b2781403d"
         },
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/test-background/test_background_abstracts.tsv",
+          "path": "/approved/research-storage/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/test-background/test_background_abstracts.tsv",
           "sha256": "8834630983259082bda34b7fc350e72acf9abdffa0de8dbe657c128844a11f53"
         },
         {
-          "path": "/home/b5ac/freddieyu.b5ac/projects/project_1/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/test-background/test_background_entities.tsv",
+          "path": "/approved/research-storage/data/raw/DrugProt/zenodo-5119892/drugprot-gs-training-development/test-background/test_background_entities.tsv",
           "sha256": "6eb8c1a4c5af35f51fb05a4667001b116199eea6db701b347f545cf0261a1cca"
         }
       ],

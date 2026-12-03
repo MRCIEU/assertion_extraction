@@ -4,7 +4,7 @@
 # This file does not source a login shell or a user startup file.
 #SBATCH --job-name=p1-schema-cpu
 #SBATCH --partition=workq
-#SBATCH --account=brics.b5ac
+#SBATCH --account=approved-project
 #SBATCH --qos=normal
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -25,8 +25,8 @@ fi
 export PATH=/usr/bin:/bin
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
-export PYTHONPATH=/home/b5ac/freddieyu.b5ac/project_1/src
-export SCHEMA_STUDY_STORAGE_ROOT=/home/b5ac/freddieyu.b5ac/projects/project_1
+export PYTHONPATH=/approved/code/src
+export SCHEMA_STUDY_STORAGE_ROOT=/approved/research-storage
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}"
 export OPENBLAS_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}"
@@ -34,9 +34,9 @@ export NUMEXPR_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}"
 export TOKENIZERS_PARALLELISM=false
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
-export MPLCONFIGDIR=/home/b5ac/freddieyu.b5ac/projects/project_1/cache/matplotlib
+export MPLCONFIGDIR=/approved/research-storage/cache/matplotlib
 
 # srun on this cluster does not offer --export=NIL. Do not call srun here:
 # an srun step can select a different export mode and reload a login environment.
-cd /home/b5ac/freddieyu.b5ac/project_1
-exec /home/b5ac/freddieyu.b5ac/projects/project_1/environments/analysis/bin/python -m schema_study.cli "$@"
+cd /approved/code
+exec /approved/research-storage/environments/analysis/bin/python -m schema_study.cli "$@"

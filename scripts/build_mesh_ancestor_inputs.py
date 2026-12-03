@@ -7,9 +7,9 @@ import json
 import re
 from pathlib import Path
 
-from schema_study.contexts import build_context_tables
+from schema_study.legacy.contexts import build_context_tables
 
-STORAGE = Path("/home/b5ac/freddieyu.b5ac/projects/project_1")
+STORAGE = Path("/approved/research-storage")
 STUDY = STORAGE / "studies/schema_granularity_v1"
 CONCEPTS = STUDY / "reports/representation_corrected/concepts.jsonl"
 FROZEN = "77fa5b41a6e18c277f987dedd74ea28833b8afa4c823b1396c935f5d7ee850a5"
@@ -100,7 +100,7 @@ def main() -> None:
     if concept_sha != FROZEN:
         raise SystemExit(f"Concept fingerprint {concept_sha} is not the frozen mapping.")
     displayed = _display()
-    code = Path(__import__("os").environ.get("SCHEMA_STUDY_CODE_ROOT") or "/home/b5ac/freddieyu.b5ac/project_1")
+    code = Path(__import__("os").environ.get("SCHEMA_STUDY_CODE_ROOT") or "/approved/code")
     views = {level: {} for level in LEVELS}
     summaries = {}
     for corpus in ("biored", "bc8"):
@@ -136,7 +136,7 @@ def main() -> None:
     destination = STUDY / "reports/representation_corrected/input_manifest.json"
     destination.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     entities = LEVELS
-    from schema_study.generation_inputs import write_few_shot, write_zero_shot
+    from schema_study.datasets.generation_inputs import write_few_shot, write_zero_shot
 
     for corpus in ("biored", "bc8"):
         write_zero_shot(corpus, output=PROMPT_ROOT, entities=entities, contexts=contexts)

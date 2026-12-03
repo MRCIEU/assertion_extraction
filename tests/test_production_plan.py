@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from schema_study.production_inference import pending_requests, release_dependents
-from schema_study.production_plan import (
+from schema_study.extraction.production_inference import pending_requests, release_dependents
+from schema_study.execution.production_plan import (
     audit_drugprot_encoder,
     curriculum_sequence,
     curriculum_tasks,
@@ -18,8 +18,8 @@ from schema_study.production_plan import (
     unseen_training_views,
     validate_dependencies,
 )
-from schema_study.analysis_plan import synthetic_report
-from schema_study.schemas import default_schema_path, load_schema
+from schema_study.analysis.analysis_plan import synthetic_report
+from schema_study.representation.schemas import default_schema_path, load_schema
 
 
 def test_counts_follow_the_agreed_conditions():
@@ -37,7 +37,7 @@ def test_counts_follow_the_agreed_conditions():
 
 
 def test_operational_evaluation_covers_agreed_adapters():
-    from schema_study.production_plan import execution_manifest
+    from schema_study.execution.production_plan import execution_manifest
 
     tasks = execution_manifest()
     training_families = {
@@ -106,7 +106,7 @@ def test_approval_must_name_the_resolved_manifest(tmp_path: Path):
         "statement": "approved",
         "manifest_sha256": "different",
         "commit": "9dce264",
-        "account": "brics.b5ac",
+        "account": "approved-project",
         "scope": "principal_and_agreed_supplementary",
     }), encoding="utf-8")
     assert gpu_authorised(tmp_path, tmp_path) is False
@@ -142,7 +142,7 @@ def test_resolved_tasks_are_not_marked_executable_without_preflight():
     blocked = [row for row in curriculum_sequence("coarse_to_fine", examples) if row[2] == "exposure"]
     assert mixed != blocked
     assert [row[0] for row in mixed].count("P0") == [row[0] for row in blocked].count("P0")
-    schema = load_schema(default_schema_path(Path("/home/b5ac/freddieyu.b5ac/project_1"), "biored"))
+    schema = load_schema(default_schema_path(Path("/approved/code"), "biored"))
     rows = membership_rows(schema, "P1", "P4")
     assert all(sum(column) == 1 for column in zip(*rows))
     assert pending_requests(["a", "b", "c"], {"a": "valid_empty", "b": "retryable"}) == ["b", "c"]
@@ -158,10 +158,10 @@ def test_resolved_tasks_are_not_marked_executable_without_preflight():
     assert report["synthetic"] is True
     assert report["document_f1_averaged"] is False
     assert runnable_slots(200) == 56
-    from schema_study.formal_launch import requeue_permitted
-    from schema_study.production_dispatch import main as dispatch_main
-    from schema_study.production_plan import approval_digest, retry_decision
-    from schema_study.production_records import (
+    from schema_study.legacy.formal_launch import requeue_permitted
+    from schema_study.execution.production_dispatch import main as dispatch_main
+    from schema_study.execution.production_plan import approval_digest, retry_decision
+    from schema_study.execution.production_records import (
         all_view_records,
         class_weight_from_counts,
         curriculum_records,
@@ -217,13 +217,13 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     torch = pytest.importorskip("torch")
     import torch.nn.functional as F
 
-    from schema_study.formal_optim import IGNORE_INDEX, assistant_supervision, parent_child_penalty
-    from schema_study.production_assets import GENERATIVE
-    from schema_study.production_dispatch import execute_task
-    from schema_study.production_encoder import ProductionHierarchicalEncoder, train_encoder, train_hierarchical
-    from schema_study.production_lora import causal_next_token_loss, compare_interrupted_run, production_configuration, render_conversation
-    from schema_study.production_records import head_sizes
-    from schema_study.schemas import default_schema_path, load_schema
+    from schema_study.legacy.formal_optim import IGNORE_INDEX, assistant_supervision, parent_child_penalty
+    from schema_study.execution.production_assets import GENERATIVE
+    from schema_study.execution.production_dispatch import execute_task
+    from schema_study.extraction.production_encoder import ProductionHierarchicalEncoder, train_encoder, train_hierarchical
+    from schema_study.extraction.production_lora import causal_next_token_loss, compare_interrupted_run, production_configuration, render_conversation
+    from schema_study.execution.production_records import head_sizes
+    from schema_study.representation.schemas import default_schema_path, load_schema
 
     labels = assistant_supervision(torch.tensor([[1, 2, 3, 0, 0]]), torch.tensor([[1, 1, 1, 1, 0]]), [2])
     assert labels.tolist() == [[-100, -100, 3, 0, -100]]
@@ -251,11 +251,11 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     assert continued["full_base_weights_saved"] is False
     assert continued["steps"] == 4
     assert continued["empirical_qwen_result"] is False
-    published = execute_task({"model": "cpu_fixture", "family": "cpu_fixture", "task_id": "cpu", "executor": "schema_study.production_lora:fit"}, tmp_path, gpu_permitted=False)
+    published = execute_task({"model": "cpu_fixture", "family": "cpu_fixture", "task_id": "cpu", "executor": "schema_study.extraction.production_lora:fit"}, tmp_path, gpu_permitted=False)
     assert published["completed"] is True
     assert (tmp_path / "predictions.jsonl").is_file()
     hierarchical = train_hierarchical(consistency=True)
-    biored_sizes = head_sizes(load_schema(default_schema_path(Path("/home/b5ac/freddieyu.b5ac/project_1"), "biored")), "biored")
+    biored_sizes = head_sizes(load_schema(default_schema_path(Path("/approved/code"), "biored")), "biored")
     assert hierarchical["head_sizes"] == biored_sizes
     assert hierarchical["head_sizes"]["P3"] != 5
     assert hierarchical["detail"]["consistency"] == "biored_detached_mapped_native_kl"
@@ -282,7 +282,7 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     weighted = train_encoder(ProductionHierarchicalEncoder(), loss_name="class_weighted")
     focal = train_encoder(ProductionHierarchicalEncoder(), loss_name="focal")
     assert weighted["finite"] is True and focal["finite"] is True
-    from schema_study.production_lora import FixtureCausalModel, _fixture_batches, fit, prepare_process
+    from schema_study.extraction.production_lora import FixtureCausalModel, _fixture_batches, fit, prepare_process
 
     configuration = production_configuration(micro_batch_size=2, world_size=1)
     configuration["effective_batch_size"] = 16
@@ -304,14 +304,14 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     resumed = fit(restored, batches, configuration=configuration, steps=2, total_steps=2, resume=saved_selection, fresh=restored, score_fn=lambda _model: 0.0)
     assert resumed["best"]["development_micro_f1"] == 0.9
     assert resumed["steps"] == 2
-    from schema_study.production_encoder import TinyEncoder
+    from schema_study.extraction.production_encoder import TinyEncoder
 
     encoder = TinyEncoder(8, 4)
     tokens = torch.tensor([[1, 2, 3, 0]])
     masked = encoder(tokens, torch.tensor([[1, 1, 1, 0]]))
     unmasked = encoder(tokens, torch.ones(1, 4))
     assert not torch.allclose(masked, unmasked)
-    verifier = execute_task({"executor": "schema_study.measurement_cpu:adapt_verifier", "family": "verifier_adaptation", "task_id": "verifier"}, tmp_path / "verifier", gpu_permitted=False)
+    verifier = execute_task({"executor": "schema_study.legacy.measurement_cpu:adapt_verifier", "family": "verifier_adaptation", "task_id": "verifier"}, tmp_path / "verifier", gpu_permitted=False)
     assert verifier["started"] is False and verifier["completed"] is False
     partial = fit(
         FixtureCausalModel(), batches, configuration=configuration, steps=1, total_steps=2,
@@ -333,7 +333,7 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     exported = json.loads((tmp_path / "selection" / "best_adapter" / "adapter_config.json").read_text(encoding="utf-8"))
     assert exported["peft_type"] == "LORA"
     assert not (tmp_path / "selection" / "best_adapter" / "adapter_checkpoint.pt").exists()
-    from schema_study.production_lora import cpu_collective_probe
+    from schema_study.extraction.production_lora import cpu_collective_probe
 
     collective = cpu_collective_probe(tmp_path / "gloo")
     assert collective["gh200"] is False
@@ -343,8 +343,8 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
 
 
 def test_population_horizon_and_scheduler_are_distinct():
-    from schema_study.production_inference import candidate_scores, constrained_generate, evidence_generate, self_consistency
-    from schema_study.production_runtime import (
+    from schema_study.extraction.production_inference import candidate_scores, constrained_generate, evidence_generate, self_consistency
+    from schema_study.execution.production_runtime import (
         assert_runtime_world,
         constrained_sampling,
         context_sources,
@@ -361,7 +361,7 @@ def test_population_horizon_and_scheduler_are_distinct():
         training_status,
         write_shards,
     )
-    from schema_study.schemas import default_schema_path, load_schema
+    from schema_study.representation.schemas import default_schema_path, load_schema
 
     horizon = optimiser_horizon(20, 3, 1, 1)
     assert horizon["remainder_dropped"] == 4
@@ -447,7 +447,7 @@ def test_population_horizon_and_scheduler_are_distinct():
     assert training_status(1, 10, False) == "valid_continuation_required"
     assert training_status(10, 10, False) == "valid_continuation_required"
     assert training_status(10, 10, True) == "training_completed"
-    schema = load_schema(default_schema_path(Path("/home/b5ac/freddieyu.b5ac/project_1"), "biored"))
+    schema = load_schema(default_schema_path(Path("/approved/code"), "biored"))
     empty = interpret_generation('{"labels": []}', "c1", schema, "P4")
     assert empty["ledger_status"] == "valid_empty" and empty["retry"] is False
     invalid = interpret_generation("not json", "c1", schema, "P4")
@@ -480,7 +480,7 @@ def test_population_horizon_and_scheduler_are_distinct():
     evidence = evidence_generate([{"request_id": "r", "source_text": "No span here."}], {}, backend=lambda _request: {"raw": '{"labels": ["A"]}', "labels": ["A"], "spans": []})
     assert evidence["executed"] is True
     command = sbatch_argv({"family": "principal_training", "task_id": "t", "resources": {"gpus": 1}, "walltime": "04:00:00"}, "scripts/slurm/matched_task.sbatch")
-    assert command[0] == "sbatch" and "--account=brics.b5ac" in command and command[-3].endswith("matched_task.sbatch")
+    assert command[0] == "sbatch" and "--account=approved-project" in command and command[-3].endswith("matched_task.sbatch")
     assert evaluation_released("valid_continuation_required") is False
     assert evaluation_released("training_completed") is True
     assert external_model_convention("qwen36")["executable"] is False
@@ -499,8 +499,8 @@ def test_population_horizon_and_scheduler_are_distinct():
 def test_controller_requeue_preflight_and_backend(tmp_path: Path):
     import threading
 
-    from schema_study.production_dispatch import _run_generation, backend_specification
-    from schema_study.production_runtime import (
+    from schema_study.execution.production_dispatch import _run_generation, backend_specification
+    from schema_study.execution.production_runtime import (
         controller_decisions,
         controller_requeue,
         controller_transaction,
@@ -641,7 +641,7 @@ def test_controller_requeue_preflight_and_backend(tmp_path: Path):
 
 
 def _rank_worker(rank: int, world: int, path: str, identifiers: list[str]) -> None:
-    from schema_study.production_runtime import rank_partitions, resume_rank_examples
+    from schema_study.execution.production_runtime import rank_partitions, resume_rank_examples
 
     partition = rank_partitions(identifiers, world=world, micro_batch=1, seed=13, epoch=1, shuffle=True)
     assigned = partition["ranks"][rank]
@@ -649,8 +649,8 @@ def _rank_worker(rank: int, world: int, path: str, identifiers: list[str]) -> No
 
 
 def test_device_partition_selection_and_controller(tmp_path: Path):
-    from schema_study.production_dispatch import _run_generation
-    from schema_study.production_runtime import (
+    from schema_study.execution.production_dispatch import _run_generation
+    from schema_study.execution.production_runtime import (
         controller_decisions,
         load_controller_state,
         positive_micro_f1,
@@ -723,9 +723,9 @@ def test_device_partition_selection_and_controller(tmp_path: Path):
     assert generated["backend"]["structured_outputs"] is True
     missing = _run_generation({"family": "zero_shot", "requests": []}, tmp_path / "empty")
     assert missing["completed"] is False
-    from schema_study.production_dispatch import execute_task
+    from schema_study.execution.production_dispatch import execute_task
 
-    waiting = execute_task({"executor": "schema_study.analysis_plan:analyse_records", "family": "analysis", "task_id": "analysis", "documents": []}, tmp_path / "analysis", gpu_permitted=False)
+    waiting = execute_task({"executor": "schema_study.analysis.analysis_plan:analyse_records", "family": "analysis", "task_id": "analysis", "documents": []}, tmp_path / "analysis", gpu_permitted=False)
     assert waiting["completed"] is False and waiting["status"] == "waiting_for_predictions"
     import multiprocessing
 
@@ -744,7 +744,7 @@ def test_device_partition_selection_and_controller(tmp_path: Path):
     assert set(left["assigned"]).isdisjoint(right["assigned"])
     assert len(left["assigned"]) + len(right["assigned"]) == 32
     assert left["resumed"] == left["assigned"][3:]
-    from schema_study.production_runtime import record_failure
+    from schema_study.execution.production_runtime import record_failure
 
     failed = record_failure({}, "later", "filesystem", group="principal_training|qwen8b|1")
     assert failed["later"]["state"] == "retryable_failure"

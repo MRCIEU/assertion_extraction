@@ -1,6 +1,6 @@
 import unittest
 
-from schema_study.formal_methods import (
+from schema_study.legacy.formal_methods import (
     assistant_labels,
     checkpoint_can_resume,
     combine_head_losses,

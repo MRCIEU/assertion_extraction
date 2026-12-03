@@ -7,8 +7,8 @@ echo "hostname=$(hostname)"
 echo "machine=$(uname -m)"
 echo "kernel=$(uname -r)"
 echo "cpu_count=$(nproc)"
-if [[ -x /home/b5ac/freddieyu.b5ac/projects/project_1/environments/analysis/bin/python ]]; then
-  echo "analysis_python=$(/home/b5ac/freddieyu.b5ac/projects/project_1/environments/analysis/bin/python --version 2>&1)"
+if [[ -x /approved/research-storage/environments/analysis/bin/python ]]; then
+  echo "analysis_python=$(/approved/research-storage/environments/analysis/bin/python --version 2>&1)"
 else
   echo "analysis_python=missing"
 fi

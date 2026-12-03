@@ -1,0 +1,150 @@
+{
+  "baseline": "3a17ae2",
+  "symbols": [
+    {
+      "module": "schema_study.extraction.joint_extraction",
+      "symbol": "configurations",
+      "ast_sha256": "82d0065103ab2543bd674d7ebf678c482ae2e76e1a01e97b7a578a20e09c0579"
+    },
+    {
+      "module": "schema_study.extraction.joint_extraction",
+      "symbol": "validate_configuration",
+      "ast_sha256": "9a881cb0e69ad7dbadf81efa92de93344329bd45838620d194a1c3d062d38b08"
+    },
+    {
+      "module": "schema_study.extraction.joint_extraction",
+      "symbol": "condition_identity",
+      "ast_sha256": "0f1ddb773a9aaa60ccd7b99e5db181e7179f0764b383fe0b214b56b30d2d3aa6"
+    },
+    {
+      "module": "schema_study.extraction.joint_extraction",
+      "symbol": "ordered_examples",
+      "ast_sha256": "18465e2d0a6956d93ab106807cdda0a07e72f8404c4140df13cef2e9ced76922"
+    },
+    {
+      "module": "schema_study.extraction.joint_extraction",
+      "symbol": "checkpoint_header",
+      "ast_sha256": "7152d79d66e2db8062b0b968ba32ae7e681fa9f1f305b77f90a6e4544d6d9dc8"
+    },
+    {
+      "module": "schema_study.extraction.joint_extraction",
+      "symbol": "validate_checkpoint_header",
+      "ast_sha256": "6f93cb3030623fdb42f8b01e5f3aeef7b5cc265119ad4b31b81f90af143d5cb7"
+    },
+    {
+      "module": "schema_study.extraction.joint_extraction",
+      "symbol": "encoder_weight_policy",
+      "ast_sha256": "c04d8f2b2b1a2360049d0576ffd7defc5ceb3dc0eeba4991c1d129d5486f8cb2"
+    },
+    {
+      "module": "schema_study.models.joint_encoder",
+      "symbol": "window_ranges",
+      "ast_sha256": "ffbb23bd64bf754a598937d671c30158b712a71c96664da428c86e12435857a9"
+    },
+    {
+      "module": "schema_study.models.joint_encoder",
+      "symbol": "align_mentions",
+      "ast_sha256": "b8e3bf1fbf9e9c35bd6031a42e48fb1521a867a9eb098db8cbbc67129f15c4f9"
+    },
+    {
+      "module": "schema_study.models.joint_encoder",
+      "symbol": "schema_text",
+      "ast_sha256": "4e4eb97a87b5e4a797c60c218d249bcd79fd5ae3d19b91ef1e17c30167987d02"
+    },
+    {
+      "module": "schema_study.models.joint_encoder",
+      "symbol": "check_encoder_limits",
+      "ast_sha256": "aa01b1d68e76a0605b87811a55fcf29d928d4f6e899616893fad824006f1ca3f"
+    },
+    {
+      "module": "schema_study.models.joint_encoder",
+      "symbol": "label_targets",
+      "ast_sha256": "4bfbbfca5906e1f3ef0a470ae4cc63c4a59641e3b398dd3ff89715d1c0e1ed96"
+    },
+    {
+      "module": "schema_study.models.joint_encoder",
+      "symbol": "decode_heads",
+      "ast_sha256": "8277980018533d01adc915fe33e559eeb945a70b29d197b1826077ebf6d2c4d6"
+    },
+    {
+      "module": "schema_study.design.study_package",
+      "symbol": "validate_schema",
+      "ast_sha256": "7947a86be3942fae12b194fe5bed57e9eca356f6efa3c0437cdb62d2b580b7ab"
+    },
+    {
+      "module": "schema_study.design.study_package",
+      "symbol": "make_matrix",
+      "ast_sha256": "988892df4b7fcae699986ad54b65cec15cd947c1fc36f8c9957bc9f5a463a1a7"
+    },
+    {
+      "module": "schema_study.design.study_package",
+      "symbol": "describe_protocol",
+      "ast_sha256": "40a85758149c17ee5449b6d790e12b561a0873bdaa9bbeddddaf91cccffca8e5"
+    },
+    {
+      "module": "schema_study.design.study_package",
+      "symbol": "iter_examples",
+      "ast_sha256": "6e093bcffadbc52e98b8f032b50f6e4f500545f58e0c2a1de22c74dc99126292"
+    },
+    {
+      "module": "schema_study.extraction.integrated_prompt",
+      "symbol": "render_messages",
+      "ast_sha256": "144b03a69fd2a755a44ba6d36080a3117aeae19bcae4d4056d2aaa00e559c28f"
+    },
+    {
+      "module": "schema_study.design.joint_contract",
+      "symbol": "parse_output",
+      "ast_sha256": "0eb80cff16aa1e13eda7a2a2238f5b0e58febc2ca47a1c973d299c05cff03f94"
+    },
+    {
+      "module": "schema_study.design.joint_contract",
+      "symbol": "mark_source",
+      "ast_sha256": "7bb8f78cb1926c26026ab0a32c3e6e1981fb2e4657c3c2ab9efa756a019d909c"
+    },
+    {
+      "module": "schema_study.design.joint_contract",
+      "symbol": "identity",
+      "ast_sha256": "7754cf489faddcf1f84a85cd755cfea1682b22dc5d2ebfdd3ff321c6d3e7cc80"
+    }
+  ],
+  "files": {
+    "configs/human_review.yaml": "71a90d720c9c05608b1826a7a01af0b8a616d683a9fb307505b1e424cc7d4894",
+    "configs/api_review.example.yaml": "311009b794763e0d1610f6ceb1b1bf2c231488a937e57c7087adc76d1f4afec5",
+    "configs/evaluation.yaml": "03e0cc03790946efed56d79e52db2fed3cb4d182b56e0b5621e7a1dc67c76c46",
+    "configs/experiments/biored_controls.yaml": "67665e2cb509f46aa4e40cbf25ee1103576afe3b5817aec0cb8299f408a02b4a",
+    "configs/experiments/drugprot_main.yaml": "bc066c6587d66dc0088725510670dfe7b65dda0e6cc81dc874071bccdc93db00",
+    "configs/experiments/pilot.yaml": "9e3be5ee744a67d996d9eca43c5d687e8182623226abf4691c50ef48d0b84f61",
+    "configs/experiments/biored_main.yaml": "8defb482b04f199b5a39e7cbe3f61699ab602c18debb18817d82c142232c4419",
+    "configs/experiments/extensions/e3.yaml": "8ba02b83d8f79ea6d47bc3d20442e31443c4798cd81e28992383d57a7eba9fd4",
+    "configs/experiments/extensions/downsampling.yaml": "b7fa511cfc13e291fb246e88a313b9f7be6ff9692cbb195fec52d8b939d8b09b",
+    "configs/resources/approval.template.json": "0bb33010b2d069f7a133b8e79ea7398331dd3bf90633edc26f09a67256b7f2ad",
+    "configs/resources/synthetic_example.json": "d064e29197ee0d65d677a626d58f286b7ec8d70828bf3ef8a3537cd8f86b0ce1",
+    "configs/datasets/drugprot.yaml": "4977dc32ca25bead822bf92e63a27709bca91fa9e3924fa09e1de9cc62dfb27d",
+    "configs/datasets/bc8.yaml": "c9f18b52d33b3b7fcacd9807b82ceb9ae45cf053e221be630bf2414ebbe95c54",
+    "configs/datasets/biored.yaml": "e32c0c4a444a1952afd60a2b50ab8923189e932666d5a52527c4f4c11f37363f",
+    "configs/models/biomedbert.yaml": "0f69921a39dd6f9909c7ad83b10182e97ee29b0e16f3901eaff804974d886437",
+    "configs/models/qwen.yaml": "9e29010a480aa49433ec018a4b26aa5815b4d6593f86a674e0474a60d4849da1",
+    "configs/schemas/drugprot.yaml": "f8d047eb820fb706398a291ede4a253b60d9ecc313ac82bde7cc495dec48b1e2",
+    "configs/schemas/predicate_notation.yaml": "b6598d9773947b0bc439ab34c8bf8092d05942ae3d60338c5729e6b864f699fe",
+    "configs/schemas/biored_controls.yaml": "30caa3aefca45b9d508c078ee1eca64d95f71e1dd6ff836d002bc08bcb196a61",
+    "configs/schemas/predicate_alternatives.yaml": "88450a96e2e23b297bfeb9fc3693ecd6e0bee9d8c2c2d0a1cc57ab76673fdd31",
+    "configs/schemas/biored.yaml": "c3823e88006a29f12746013a77dd83a4310cb9e2f228d8caea28991f2541b012",
+    "configs/schemas/entities.yaml": "97e509bf83bb2395ed99393334118f6f3307c886c3a960879f4cf5ceafa8fdf5",
+    "configs/execution/lora_smoke.disabled.json": "746153dc6eaf57991ca6e4727beff7cca6e5f7f6b4f3f0ff1577253ffbb79d2e",
+    "configs/execution/inference_smoke.disabled.json": "d04c44e744668f88edaf199ec9077cf9af1288d1b0e395acd9fa8bc9ee570741",
+    "configs/execution/integrated_task.disabled.json": "41cde859c9b7adb8a7f90aa599b5d35ec19e30717279b8ddd8a1f15684bdf5c6",
+    "configs/evaluation/semantic_acquisition.disabled.json": "112aa5fb4bfe5512de32858db25519d74cf1a2ebfbe9282e35604bb97992e54d",
+    "configs/evaluation/nli_sanity.synthetic.json": "cad4c3c1bcd910847c793355a213b8fc4b708c8659fcc9d7c7fb0bb4ebcb8580",
+    "configs/evaluation/certainty_sanity.synthetic.json": "51b4ebd197001274741293bcad70e0007663969ebe04eeb51e0eb3f0f35f6d44",
+    "configs/evaluation/semantic_stage6b_protocol.json": "e1076037901bdbbc92fa4c302a485d41a980fe52d8ae5026348ad53ca21664c8",
+    "configs/evaluation/semantic_preparation.json": "6f5579f090691d8470add71bccd7f620db7acdcf115d1ba864d75e716567cb1d",
+    "configs/evaluation/semantic_operational_protocol.json": "b71a1afe3c198b9982a4e62de4301b183baed6c2f8d3d295457222b5f080da71",
+    "configs/evaluation/semantic_cpu_sanity.disabled.json": "6f17affa36bf0934a9facc0815a5dbab0dd2d3f77711c94c2fb7fe41976448b9",
+    "prompts/relation_extraction.txt": "be53eda340428ab5f7ac52ab01b0b500cd230e5737f1b24f550546e7886c081f",
+    "prompts/review_assistance.txt": "7399d2bed129f4af039689eef28c88dc9246626e46a1ab68b90d3a673b91ab96",
+    "prompts/relation_extraction_v1.txt": "74fa61da353e05c9f2b1a9ee9ee1025bf1ea1189be4a5dfd11bf4cd376d8ae2f",
+    "prompts/output_examples/no_relation.json": "a41235e5673da4ce26f197f632a95f80370e5101a1df24bfa2f69c54711a7435",
+    "prompts/output_examples/biored_positive.json": "ec0da7fe47e94532c7cace2f34422c1b317af6106aeb3e2a9e64ef87af1e895a",
+    "prompts/output_examples/drugprot_multi.json": "9cbf6adcf6b14533c54b498efe6cf7ef98f46c86875c9f32b1bb6ae0d8a41f38"
+  }
+}

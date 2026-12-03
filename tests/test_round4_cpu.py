@@ -5,12 +5,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from schema_study.generation_ledger import completed_ids, mark_generation, mark_score, read_json, remaining_steps, select_pending
-from schema_study.predictions import parse_prediction_text
-from schema_study.schemas import load_schema
+from schema_study.legacy.generation_ledger import completed_ids, mark_generation, mark_score, read_json, remaining_steps, select_pending
+from schema_study.extraction_evaluation.predictions import parse_prediction_text
+from schema_study.representation.schemas import load_schema
 
-CODE = Path("/home/b5ac/freddieyu.b5ac/project_1")
-ANALYSIS = Path("/home/b5ac/freddieyu.b5ac/projects/project_1/environments/analysis/bin/python")
+CODE = Path("/approved/code")
+ANALYSIS = Path("/approved/research-storage/environments/analysis/bin/python")
 
 
 def _clean_env() -> dict[str, str]:
@@ -60,7 +60,7 @@ def test_saved_answers_score_through_the_job_entry(tmp_path):
     source = (CODE / "src/schema_study/smoke_qwen.py").read_text(encoding="utf-8")
     assert "_read_requests" not in source
     completed = subprocess.run(
-        [str(ANALYSIS), "-m", "schema_study.smoke_qwen", "settle", str(tmp_path)],
+        [str(ANALYSIS), "-m", "schema_study.legacy.smoke_qwen", "settle", str(tmp_path)],
         check=False,
         capture_output=True,
         text=True,
@@ -81,12 +81,12 @@ def test_job_script_stays_on_dev_and_uses_nil_batch():
     assert "#SBATCH --export=NIL" in script
     assert "\nsrun" not in script
     assert "/environments/training/bin/python" in script
-    from schema_study.smoke_qwen import config
+    from schema_study.legacy.smoke_qwen import config
 
     settings = config()
     assert settings["splits"] == ["train", "dev"]
     assert "test" not in settings["splits"]
-    model = Path("/home/b5ac/freddieyu.b5ac/projects/project_1/models/Qwen__Qwen3-8B/b968826d9c46dd6066d109eabc6255188de91218")
+    model = Path("/approved/research-storage/models/Qwen__Qwen3-8B/b968826d9c46dd6066d109eabc6255188de91218")
     for name in ("config.json", "tokenizer.json", "model.safetensors.index.json"):
         assert (model / name).is_file()
 

@@ -1,11 +1,11 @@
 """Synthetic profiling scope, no model or scheduler operations."""
 import copy
 import unittest
-from schema_study.wp2a_profile import operations,larger_batch_eligible,exact_results
-from schema_study.efficiency_preparation import token_batch,token_identity
-from schema_study.resource_contract import ResourceError,digest
-from schema_study.resource_phases import frozen_retry_key,bundle
-from schema_study.work_package_authority import validate_derived_attempt
+from schema_study.execution.inference_profiling import operations,larger_batch_eligible,exact_results
+from schema_study.extraction.efficiency_preparation import token_batch,token_identity
+from schema_study.execution.resource_contract import ResourceError,digest
+from schema_study.execution.resource_phases import frozen_retry_key,bundle
+from schema_study.execution.work_package_authority import validate_derived_attempt
 from test_work_package_authority import DelegationTests,NOW,CREATED
 
 class ProfileTests(unittest.TestCase):
@@ -45,7 +45,7 @@ class WP2AuthorityTests(unittest.TestCase):
         envelope=b.write('wp2-envelope.json',{'state':'approved','maximum_additional_gpu_seconds':14400})
         project['work_package_resource_envelopes']=[envelope]
         resource=self.profile['compatible_resources_by_mode']['inference_smoke']['rtx3090']
-        resource.update(account='sscm013902',partition='gpu',gres='gpu:rtx_3090:1',walltime_seconds=3600)
+        resource.update(account='approved-project',partition='gpu',gres='gpu:rtx_3090:1',walltime_seconds=3600)
         self.profile['compatible_resources_by_mode']['inference']={'rtx3090':resource}
         self.grant={'version':'wp2a-delegated-authority-v1','state':'approved','work_package_id':'WP2A','authority':'synthetic',
             'project_id':self.a['project_id'],'ledger_path':self.a['ledger_path'],'project_ceiling':21600,

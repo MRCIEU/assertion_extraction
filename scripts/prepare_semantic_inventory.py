@@ -8,8 +8,8 @@ import os
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from schema_study.source_identification import prepare_source_inventory
-from schema_study.semantic_evaluation import certainty_requests, stable_hash, VERSION
+from schema_study.datasets.source_identification import prepare_source_inventory
+from schema_study.semantics.semantic_evaluation import certainty_requests, stable_hash, VERSION
 
 
 def jsonl(path):

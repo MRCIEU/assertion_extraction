@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pyarrow.dataset as ds
 
-STORAGE = Path("/home/b5ac/freddieyu.b5ac/projects/project_1")
+STORAGE = Path("/approved/research-storage")
 PREPARED = {
     "biored": STORAGE / "data/prepared/biored/biored_candidates_v2",
     "bc8": STORAGE / "data/prepared/bc8/bc8_candidates_v2",

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
-from schema_study.formal_governance_v2 import (
+from schema_study.execution.experiment_governance import (
     CANONICAL_LEDGER, VERSION, ConditionJournal, FormalRuntimeGate, atomic_json,
     estimate_cost, formal_runtime_context, measurement_template, read_bound,
     resource_snapshot, retry_disposition, submission_argv, validate_formal_binding,
@@ -16,8 +16,8 @@ from schema_study.formal_governance_v2 import (
     execution_inputs,
     verify_checkpoint_receipts,
 )
-from schema_study.resource_contract import ResourceError, digest
-from schema_study.joint_contract import identity
+from schema_study.execution.resource_contract import ResourceError, digest
+from schema_study.design.joint_contract import identity
 from test_resource_accounting import fixture, proposal, NOW
 
 
@@ -153,7 +153,7 @@ class FormalGovernanceTests(unittest.TestCase):
         self.assertEqual([r['group'] for r in rows], ['A','B','C'])
 
     def test_execution_inputs_preserve_labels_already_in_canonical_matrix(self):
-        from schema_study.formal_tracks_v2 import configurations
+        from schema_study.extraction.joint_extraction import configurations
         cfg = configurations()['A']; cfg['runtime'].update(hardware_validated=True, max_context_tokens=128, max_new_tokens=16)
         condition = {'condition_id': 'A.E0.P0', 'group': 'A', 'entity_level': 'E0', 'predicate_level': 'P0',
                      'entity_labels': ['Entity'], 'predicate_labels': ['Related'], 'model_revision': cfg['scientific']['revision']}
@@ -192,7 +192,7 @@ class FormalGovernanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ResourceError, 'canonical matrix'): execution_inputs(spec, refs)
 
     def test_full_workload_counts_rounding_development_and_no_invented_decode(self):
-        from schema_study.formal_tracks_v2 import configurations
+        from schema_study.extraction.joint_extraction import configurations
         counts = {'biored/train': 18725, 'biored/dev': 6007, 'biored/test': 200, 'bc8/bc8': 800}
         matrix = [{'condition_id': g+'.E0.P0', 'group': g, 'granularity': 'E0/P0',
                    'development_artifacts': [] if g == 'A' else ['dev']} for g in ['A','B','C']]
@@ -223,7 +223,7 @@ class FormalGovernanceTests(unittest.TestCase):
         with self.assertRaises(ResourceError): expected_workload(matrix, {'counts': counts}, stats, cfg)
 
     def test_encoder_schema_specific_lengths_override_old_source_only_receipt(self):
-        from schema_study.formal_tracks_v2 import configurations
+        from schema_study.extraction.joint_extraction import configurations
         counts = {'biored/train': 17, 'biored/dev': 3, 'biored/test': 2, 'bc8/bc8': 4}
         matrix = [{'condition_id': g+'.'+cell.replace('/', '.'), 'group': g, 'granularity': cell}
                   for g in ['A','B','C'] for cell in ['E0/P0','E1/P0']]
@@ -250,7 +250,7 @@ class FormalGovernanceTests(unittest.TestCase):
             expected_workload(matrix, {'counts': counts}, stats, configurations())
 
     def test_supervised_checkpoint_requires_independent_manifest_and_selected_completion(self):
-        from schema_study.formal_tracks_v2 import configurations, condition_identity, checkpoint_header
+        from schema_study.extraction.joint_extraction import configurations, condition_identity, checkpoint_header
         condition = {'condition_id': 'C.E0.P0', 'group': 'C'}; cfg = configurations()['C']; data = 'd'*64
         checkpoint = self.root/'checkpoint'; checkpoint.mkdir()
         expected = condition_identity(condition, cfg, data)
@@ -278,7 +278,7 @@ class FormalGovernanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ResourceError, 'Bound file changed'): verify_checkpoint_receipts(resume, condition, cfg)
 
     def test_qlora_checkpoint_receipt_must_pin_adapter_payloads(self):
-        from schema_study.formal_tracks_v2 import configurations, condition_identity, checkpoint_header
+        from schema_study.extraction.joint_extraction import configurations, condition_identity, checkpoint_header
         condition = {'condition_id': 'B.E0.P0', 'group': 'B'}; cfg = configurations()['B']; data = 'd'*64
         root = self.root/'B'; root.mkdir()
         atomic_json(root/'header.json', checkpoint_header(condition_identity(condition, cfg, data), 1, 0, 16, 2, 'e'*64))

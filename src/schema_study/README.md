@@ -1,22 +1,9 @@
-# Biomedical assertion extraction and analysis
+# Biomedical representation and extraction software
 
-This package prepares a common experimental population, implements extraction under alternative entity and predicate granularities, and evaluates the resulting assertions. It receives accepted schema/data manifests and condition-specific configurations, then produces model inputs, training artifacts, predictions, evaluation records and statistical summaries. Research records remain outside the source tree.
+This package connects accepted biomedical source records and representation hierarchies to a shared extraction task, three model approaches, evaluation and statistical analysis. The supplied untyped boundaries and candidate population are part of the experimental input. They are not model predictions. Scientific identities originate in the accepted external manifests and are verified before computation.
 
-The current task supplies untyped entity boundaries and candidate pairs and predicts two entity types plus a multilabel positive-relation set. It is not the older relation-only task with gold entity types. The three primary settings are Qwen3-8B zero-shot extraction, condition-specific quantised low-rank adaptation (QLoRA) for supervised generative extraction, and condition-specific BiomedBERT full fine-tuning for supervised discriminative extraction. See the [accepted scientific configuration](../../docs/accepted_study_configuration.md).
+The maintained implementation lives in `datasets`, `representation`, `models`, `design`, `extraction`, `extraction_evaluation`, `semantics`, `analysis`, `execution` and `preservation`. The [responsibility map](../../docs/repository_organisation.md) identifies their principal interfaces. The flat Python files are compatibility redirects. Older scientific formats remain under `legacy` for reproduction, without defining the current protocol.
 
-## Main interfaces
+Importing the package does not load model weights or submit work. Training, inference and semantic model calls remain behind their existing execution gates. Resource accounting uses the canonical ledger; storage preservation is not a second resource controller. The [execution guide](../../docs/execution_interfaces.md) explains private site binding and the separation between code installation, input acceptance and execution authority.
 
-| Interface | Responsibility |
-| --- | --- |
-| `formal_package_v2.make_matrix` and `iter_examples` | Derive conditions from the accepted schema and stream common data with separate targets |
-| `integrated_prompt.render_messages` and `prepared_qwen.render_tokens` | Preserve exact task messages, non-thinking template and target boundaries |
-| `formal_tracks_v2.run_condition` | Execute an authorised condition with independent initialisation and resumable outputs |
-| `formal_evaluation_v2.evaluate_bundle` | Validate and score every expected example in native or common representation |
-| `formal_analysis_v2.generate_report` | Produce evidence-bound comparisons, tables, figures and completeness reporting |
-| `semantic_evaluation` and `semantic_measures` | Define source-grounded interfaces and aggregate supplied judgments without implying evaluator validity |
-| `formal_governance_v2` and `resource_ledger` | Bind execution to existing authorisation and canonical resource accounting |
-| `checkpoint_retention`, `prediction_storage`, `storage_readiness`, `storage_preservation` | Publish and preserve scientific artifacts with explicit acceptance and capacity checks |
-
-Invalid or absent predictions remain in population accounting. Gold annotations come from the frozen evaluation data, not from a prediction file. Empty positive-relation sets, abstentions and execution failures are distinct. Entity detection is supplied and is not reported as a predicted capability.
-
-The [responsibility map](../../docs/repository_organisation.md) identifies supporting modules and historical entry points. Names containing `formal`, `round` or a version suffix are retained compatibility paths, not sufficient evidence that an interface belongs to the current protocol. Imports and preparation interfaces do not grant model-execution permission. Scientific configuration, hardware feasibility and execution acceptance remain separately evidenced.
+Conventional correctness, semantic support, completeness and linguistic certainty are separate outcomes. Synthetic checks of these interfaces are implementation evidence, not scientific results. Consult the [terminology guide](../../docs/scientific_terminology.md) and [evaluation interpretation](../../docs/evaluation_interpretation.md) before interpreting outputs.

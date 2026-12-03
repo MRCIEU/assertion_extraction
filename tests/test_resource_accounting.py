@@ -6,11 +6,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from schema_study.resource_contract import (COUNTERS, PER_ITEM, ResourceError, assert_runtime_allocation,
+from schema_study.execution.resource_contract import (COUNTERS, PER_ITEM, ResourceError, assert_runtime_allocation,
                                            digest, timestamp, validate_approval, validate_proposal)
-from schema_study.resource_ledger import ResourceLedger
-from schema_study.resource_workload import combine_manifests, estimate_wave, plan_waves, summarize_workload
-from schema_study.slurm_accounting import SlurmAccounting, allocated_cost, gpu_count, parse_sacct, parse_squeue
+from schema_study.execution.resource_ledger import ResourceLedger
+from schema_study.execution.resource_workload import combine_manifests, estimate_wave, plan_waves, summarize_workload
+from schema_study.execution.slurm_accounting import SlurmAccounting, allocated_cost, gpu_count, parse_sacct, parse_squeue
 
 NOW = "2030-01-01T12:00:00+00:00"
 CREATED = "2030-01-01T00:00:00+00:00"
@@ -472,7 +472,7 @@ class WorkloadTests(unittest.TestCase):
             estimate_wave(self.w["units"][:2], scenario(evidence_kind="measured", measured_identity_sha256=["wrong"], measured_max_sequence_tokens=1000))
 
     def test_cli_synthetic_bundle_and_default_denial(self):
-        from schema_study.resource_plan import build_report
+        from schema_study.execution.resource_plan import build_report
         root = Path(__file__).resolve().parents[1]
         bundle = json.loads((root / "configs/resources/synthetic_example.json").read_text())
         report = build_report(bundle)
@@ -483,7 +483,7 @@ class WorkloadTests(unittest.TestCase):
         with self.assertRaises(ResourceError): validate_approval(template, now=NOW)
 
     def test_bridge_does_not_enable_execution(self):
-        from schema_study.resource_bridge import stage4c_fields
+        from schema_study.execution.resource_bridge import stage4c_fields
         fields = stage4c_fields(proposal(self.a, self.w), "synthetic-reservation", self.a)
         self.assertFalse(fields["executable"])
         self.assertEqual(fields["limits"]["max_total_input_tokens"], 100)

@@ -9,9 +9,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from schema_study.bp1_execution import allocation_check,ExecutionBlocked,manifest_check
-from schema_study.resource_contract import COUNTERS,PER_ITEM,digest,validate_proposal,ResourceError
-from schema_study.resource_ledger import ResourceLedger
+from schema_study.execution.bp1_execution import allocation_check,ExecutionBlocked,manifest_check
+from schema_study.execution.resource_contract import COUNTERS,PER_ITEM,digest,validate_proposal,ResourceError
+from schema_study.execution.resource_ledger import ResourceLedger
 from test_bp1_execution import fixture as execution_fixture,allocation
 from test_resource_accounting import fixture,proposal,snapshot,accounting,NOW,CREATED
 
@@ -29,7 +29,7 @@ def test_real_bp1_generic_allocation_plus_typed_request_is_valid():
 
 
 def test_cpu_binary_label_does_not_establish_cuda_support():
-    from schema_study.cuda_probe import probe
+    from schema_study.execution.cuda_probe import probe
     def fail():raise AssertionError('Torch not compiled with CUDA enabled')
     torch=SimpleNamespace(__version__='2.5.1+cu124',__file__='/synthetic/torch.py',_C=SimpleNamespace(__file__='/synthetic/_C.so'),version=SimpleNamespace(cuda='12.4'),
         cuda=SimpleNamespace(_is_compiled=lambda:False,is_available=lambda:False,init=fail,device_count=lambda:0),backends=SimpleNamespace(cuda=SimpleNamespace(is_built=lambda:False)))
@@ -54,7 +54,7 @@ def test_actual_runtime_checks_device_before_full_assets(tmp_path,device_fails):
     plan={'mode':'inference_smoke','python':sys.executable,'resources':{'gpus':1},'output_dir':str(tmp_path/'out')}
     path=tmp_path/'plan.json';path.write_text(json.dumps(plan))
     refs={'environment':{'scheduler_executables':{'scontrol':'/synthetic/scontrol'}}}
-    with patch.object(sys,'argv',['runtime','inference_smoke',str(path)]),patch.dict(os.environ,{'SLURM_JOB_ID':'123'}),patch.object(bp1_runtime,'manifest_check'),patch.object(bp1_runtime,'file_checks',return_value=refs),patch('subprocess.check_output',return_value='JobId=123 TimeLimit=00:20:00 RunTime=00:00:01'),patch('schema_study.stage4_integrated_execution.integrate',return_value=Binding()),patch('schema_study.cuda_probe.device_gate',side_effect=device):
+    with patch.object(sys,'argv',['runtime','inference_smoke',str(path)]),patch.dict(os.environ,{'SLURM_JOB_ID':'123'}),patch.object(bp1_runtime,'manifest_check'),patch.object(bp1_runtime,'file_checks',return_value=refs),patch('subprocess.check_output',return_value='JobId=123 TimeLimit=00:20:00 RunTime=00:00:01'),patch('schema_study.execution.runtime_binding.integrate',return_value=Binding()),patch('schema_study.execution.cuda_probe.device_gate',side_effect=device):
         with pytest.raises(RuntimeError):bp1_runtime.main()
     assert calls==(['environment','device'] if device_fails else ['environment','device','full_checkpoint'])
 
@@ -80,7 +80,7 @@ def test_diagnostic_grant_preserves_failed_allocation_and_cannot_reuse_science(t
     old.reconcile(snap,now=NOW);before=json.loads(old.path.read_text())
     new,profile,workload,diag=diagnostic_fixture(a,p)
     import hashlib
-    from schema_study.resource_phases import bundle
+    from schema_study.execution.resource_phases import bundle
     project={'version':'resource-project-approval-v1','state':'approved','approval_id':'synthetic-project',
         'project_id':a['project_id'],'ledger_path':a['ledger_path'],'authority':'synthetic-test-only',
         'statement':'Synthetic independent project cap','total_gpu_seconds':3900,'max_concurrency':1,
@@ -140,11 +140,13 @@ def test_old_permission_and_nonzero_work_cannot_authorise_diagnostic(tmp_path):
     with pytest.raises(ExecutionBlocked):manifest_check(plan)
 
 
-def test_only_existing_hf_hpc_and_one_activated_probe():
-    from schema_study.cuda_diagnostic import validate_probe_scope
-    hf='/user/work/nd23942/miniforge3/envs/hf-hpc'
+def test_only_existing_hf_hpc_and_one_activated_probe(monkeypatch):
+    import schema_study.execution.cuda_diagnostic as diagnostic
+    monkeypatch.setattr(diagnostic, "CONDA_ROOT", Path("/synthetic/conda"))
+    from schema_study.execution.cuda_diagnostic import validate_probe_scope
+    hf='/synthetic/conda/envs/hf-hpc'
     spec={'name':'hf-hpc','launch':'conda','prefix':hf,'python':hf+'/bin/python',
-          'conda_sh':'/user/work/nd23942/miniforge3/etc/profile.d/conda.sh'}
+          'conda_sh':'/synthetic/conda/etc/profile.d/conda.sh'}
     validate_probe_scope([spec],spec['python'])
     for probes,controller in [([spec,spec],spec['python']),([],spec['python']),
         ([{**spec,'launch':'direct'}],spec['python']),([spec],'/synthetic/shared/bin/python'),
@@ -162,7 +164,7 @@ def test_diagnostic_cannot_initialise_another_v2_ledger(tmp_path):
 @pytest.mark.parametrize('success',[True,False])
 def test_diagnostic_runs_one_child_then_terminates(tmp_path,success):
     from schema_study import cuda_diagnostic as runtime
-    hf='/user/work/nd23942/miniforge3/envs/hf-hpc'
+    hf='/synthetic/conda/envs/hf-hpc'
     spec={'name':'hf-hpc','launch':'conda','prefix':hf,'python':hf+'/bin/python','conda_sh':'/synthetic/conda.sh'}
     out=tmp_path/'out';plan={'python':sys.executable,'output_dir':str(out),'execution_id':'synthetic'}
     manifest=tmp_path/'manifest.json';manifest.write_text(json.dumps(plan))

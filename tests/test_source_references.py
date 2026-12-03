@@ -5,15 +5,15 @@ from __future__ import annotations
 import inspect
 from pathlib import Path
 
-from schema_study.representation_meaning import (
+from schema_study.representation.representation_meaning import (
     REQUIRED_FIELDS,
     entity_extension_requirements,
     predicate_interpretations,
     unresolved_questions,
 )
-from schema_study.schemas import LEVELS, load_schema
-from schema_study.sentences import mention_sentences, segment_document
-from schema_study.source_references import (
+from schema_study.representation.schemas import LEVELS, load_schema
+from schema_study.datasets.sentences import mention_sentences, segment_document
+from schema_study.datasets.source_references import (
     align_arguments,
     build_passages,
     finding_reference,

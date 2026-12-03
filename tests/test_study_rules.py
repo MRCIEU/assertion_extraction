@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from schema_study.data import (
+from schema_study.datasets.data import (
     _drugprot_document,
     build_biored_document,
     choose_fixed_separator,
@@ -19,7 +19,7 @@ from schema_study.data import (
     prepare_pubtator_corpus,
     split_drugprot_training,
 )
-from schema_study.evaluation import (
+from schema_study.extraction_evaluation.evaluation import (
     average_seed_metrics,
     binary_cross_entropy_with_logits,
     bootstrap_paired_mean_difference,
@@ -34,7 +34,7 @@ from schema_study.evaluation import (
     smoothed_fine_probabilities,
     summarize_counts,
 )
-from schema_study.experiments import (
+from schema_study.legacy.experiments import (
     ModelExecutionBlocked,
     blocked_generate,
     blocked_train,
@@ -44,17 +44,17 @@ from schema_study.experiments import (
     plan_experiments,
     seed_streams,
 )
-from schema_study.inputs import (
+from schema_study.datasets.inputs import (
     GAP_MARKER,
     MentionView,
     WhitespaceEncoder,
     build_target_anchored_context,
     render_marked_text,
 )
-from schema_study.predictions import parse_prediction_text, rollup_predicted_labels
-from schema_study.reporting import plot_paired_differences
-from schema_study.review import development_and_check, nested_samples, stratum_of
-from schema_study.schemas import (
+from schema_study.extraction_evaluation.predictions import parse_prediction_text, rollup_predicted_labels
+from schema_study.analysis.reporting import plot_paired_differences
+from schema_study.legacy.review import development_and_check, nested_samples, stratum_of
+from schema_study.representation.schemas import (
     composed_equals_direct,
     load_schema,
     map_fine_ids,
@@ -62,7 +62,7 @@ from schema_study.schemas import (
     random_merge_versions,
     rollup_ids,
 )
-from schema_study.validation import ValidationReport
+from schema_study.legacy.validation import ValidationReport
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -429,7 +429,7 @@ def test_cpu_validation_does_not_load_model_libraries():
     """
     import sys
 
-    from schema_study.experiments import AUTHORISED_MODEL_EXECUTION_MODULES
+    from schema_study.legacy.experiments import AUTHORISED_MODEL_EXECUTION_MODULES
 
     package = ROOT / "src" / "schema_study"
     authorised = set(AUTHORISED_MODEL_EXECUTION_MODULES)

@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from schema_study.predictions import parse_prediction_text
-from schema_study.schemas import load_schema
+from schema_study.extraction_evaluation.predictions import parse_prediction_text
+from schema_study.representation.schemas import load_schema
 
-ROOT = Path("/home/b5ac/freddieyu.b5ac/project_1")
+ROOT = Path("/approved/code")
 BIORED = load_schema(ROOT / "configs/schemas/biored.yaml")
 DRUG = load_schema(ROOT / "configs/schemas/drugprot.yaml")
 PROMPT = (ROOT / "prompts/relation_extraction.txt").read_text(encoding="utf-8")
@@ -51,7 +51,7 @@ def test_prompt_example_is_not_parsed_as_the_answer():
 
 
 def test_left_pad_mask_does_not_drop_a_real_eos_token():
-    model = Path("/home/b5ac/freddieyu.b5ac/projects/project_1/models/Qwen__Qwen3-8B/b968826d9c46dd6066d109eabc6255188de91218")
+    model = Path("/approved/research-storage/models/Qwen__Qwen3-8B/b968826d9c46dd6066d109eabc6255188de91218")
     if not model.exists():
         return
     from transformers import AutoTokenizer

@@ -13,8 +13,8 @@ if [[ "${1:-}" == "--time" ]]; then
   TIME="${2:?}"
   shift 2
 fi
-CODE_ROOT=/home/b5ac/freddieyu.b5ac/project_1
-LOG_DIR=/home/b5ac/freddieyu.b5ac/projects/project_1/job_logs
+CODE_ROOT=/approved/code
+LOG_DIR=/approved/research-storage/job_logs
 mkdir -p "$LOG_DIR"
 if [[ "$#" -lt 1 ]]; then
   echo "CPU command arguments are required." >&2

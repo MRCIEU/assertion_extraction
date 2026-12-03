@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from schema_study.resource_contract import ResourceError, digest, bind_workload, validate_proposal
-from schema_study.resource_workload import (combine_manifests, compile_formal_units,
+from schema_study.execution.resource_contract import ResourceError, digest, bind_workload, validate_proposal
+from schema_study.execution.resource_workload import (combine_manifests, compile_formal_units,
                                            summarize_workload, estimate_wave)
 from test_resource_accounting import fixture, proposal, scenario, snapshot, NOW, CREATED
 
@@ -67,7 +67,7 @@ class FormalClassificationWorkloadTests(unittest.TestCase):
         self.assertEqual(dev['training_examples'], 0); self.assertEqual(dev['requests'], 1)
 
     def test_existing_canonical_ledger_engine_reserves_both_c_roles_without_new_budget(self):
-        from schema_study.resource_ledger import ResourceLedger
+        from schema_study.execution.resource_ledger import ResourceLedger
         workload = self.compile()['workload']
         approval = {**self.approval, 'matrix_sha256': digest(workload), 'conditions': workload['conditions']}
         # This is an isolated temporary synthetic ledger, never the BP1 ledger.

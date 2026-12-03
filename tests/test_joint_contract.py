@@ -1,6 +1,6 @@
 """Synthetic contract tests; no research records or model dependencies."""
 import unittest
-from schema_study.joint_contract import *
+from schema_study.design.joint_contract import *
 
 class ContractTest(unittest.TestCase):
     def test_order_and_overlap(self):

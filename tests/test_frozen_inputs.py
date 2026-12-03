@@ -4,7 +4,7 @@ import copy, unittest
 
 from schema_study import frozen_inputs as validation, inputs, input_acceptance
 
-from schema_study.validation import mention_identity_reasons
+from schema_study.legacy.validation import mention_identity_reasons
 
 LEVELS=tuple(f"E{i}" for i in range(9))
 

@@ -13,7 +13,7 @@ from schema_study.models.schedule import learning_rate_at_step
 
 class FitControlTests(unittest.TestCase):
     def test_checkpoint_serializer_uses_state_then_path(self):
-        from schema_study.formal_training import checkpoint_sink
+        from schema_study.legacy.formal_training import checkpoint_sink
         saved=[]
         tensor=SimpleNamespace(dtype='torch.float32')
         torch_stub=SimpleNamespace(isfinite=lambda t:SimpleNamespace(all=lambda:True),save=lambda state,path:saved.append((state,path)))
@@ -21,15 +21,15 @@ class FitControlTests(unittest.TestCase):
             self.assertEqual(previous_step,0)
             writer(Path('synthetic-resume.pt'),package)
             return Path('synthetic-resume.pt')
-        with patch.dict('sys.modules',{'torch':torch_stub}),patch('schema_study.formal_training.publish_checkpoint',publish):
+        with patch.dict('sys.modules',{'torch':torch_stub}),patch('schema_study.legacy.formal_training.publish_checkpoint',publish):
             checkpoint_sink('synthetic-unused',{})(None,{'adapter':{'lora_A':tensor},'step':250})
         self.assertEqual(saved[0][0]['step'],250)
         self.assertEqual(saved[0][1],Path('synthetic-resume.pt'))
 
     def test_formal_interface_binds_selected_position_loss(self):
-        from schema_study.formal_training import fit_arguments, proposed_configuration
-        from schema_study.assistant_loss import assistant_position_loss
-        from schema_study.resource_contract import digest
+        from schema_study.legacy.formal_training import fit_arguments, proposed_configuration
+        from schema_study.extraction.assistant_loss import assistant_position_loss
+        from schema_study.execution.resource_contract import digest
         cfg=proposed_configuration()
         identity={'configuration':digest(cfg),'base_revision':cfg['base_revision'],'training_manifest':'synthetic-training-manifest'}
         args=fit_arguments(cfg,identity,start_step=250,end_step=500,root='synthetic-unused')
@@ -79,7 +79,7 @@ class FitControlTests(unittest.TestCase):
              'rank':16,'alpha':32,'dropout':.05,'target_modules':['q_proj'],
              'optimizer_kwargs':{'betas':(.9,.999),'eps':1e-8,'weight_decay':.01}}
         batches=[{'index':i} for i in range(64)]
-        with tempfile.TemporaryDirectory() as d,patch.dict('sys.modules',{'schema_study.production_runtime':runtime}):
+        with tempfile.TemporaryDirectory() as d,patch.dict('sys.modules',{'schema_study.execution.production_runtime':runtime}):
             first=namespace['fit'](stub,batches,configuration=cfg,steps=2,total_steps=4,output_dir=Path(d)/'first',checkpoint_sink=publish,checkpoint_interval_steps=2,checkpoint_observer=checkpoint_observations.append)
             second=namespace['fit'](stub,batches,configuration=cfg,steps=4,total_steps=4,resume=first['checkpoint'],fresh=stub,output_dir=Path(d)/'second',checkpoint_sink=publish,checkpoint_interval_steps=2,checkpoint_observer=checkpoint_observations.append)
             self.assertEqual([x['step'] for x in checkpoint_observations],[2,4])

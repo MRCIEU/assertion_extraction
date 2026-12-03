@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from schema_study.evaluation import (
+from schema_study.extraction_evaluation.evaluation import (
     BOOTSTRAP_SEED,
     apply_document_indices,
     document_resample_indices,
 )
-from schema_study.formal_eval import FormalScoreError, score_predictions
+from schema_study.legacy.formal_eval import FormalScoreError, score_predictions
 from schema_study.models.generation import (
     UnsupportedGenerationSetting,
     check_generation_settings,
@@ -22,7 +22,7 @@ from schema_study.models.schedule import (
     decay_parameter_names,
     learning_rate_at_step,
 )
-from schema_study.schemas import load_schema
+from schema_study.representation.schemas import load_schema
 
 ROOT = Path(__file__).resolve().parents[1]
 BIORED = load_schema(ROOT / "configs" / "schemas" / "biored.yaml")

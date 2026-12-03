@@ -24,7 +24,7 @@ def load_prepared_qwen(configuration: dict):
     The Stage 4B module is intentionally absent at the common base. Missing
     integration fails instead of falling back to the historical online loader.
     """
-    from schema_study.prepared_qwen import load_tokenizer, load_verified_model, validate_configuration
+    from schema_study.extraction.prepared_qwen import load_tokenizer, load_verified_model, validate_configuration
 
     validate_configuration(configuration)
     if configuration["seed"] != 13:
