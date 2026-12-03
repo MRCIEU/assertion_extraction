@@ -1,5 +1,7 @@
 # Pre-training protocol for semantic granularity and source-grounded fidelity
 
+> Historical protocol, superseded for the formal experiment matrix by [三组正式协议](formal_protocol_v2.zh.md) and its BP1 `formal_protocol.lock.json` (2026-12-03). Retained for provenance only; historical model groups, seeds, datasets and population sizes below must not drive current execution.
+
 The study asks whether predicate granularity and entity-type information change the accuracy, completeness, and source-grounded support of biomedical assertions; whether linguistic certainty modifies those effects; and whether the preserved distinctions improve assertion discovery and evidence reassessment. The hypotheses H1–H4 are to be tested. Earlier runs and the measurements below are exploratory. A confirmatory analysis has not been done, and this protocol is not frozen.
 
 No model was trained or run for this preparation. Machine-readable records are in `studies/schema_granularity_v1/reports/formal_protocol/`. They were computed from commit `26bb312a87801e6b545507d134e6d0b156230334` with uncommitted code present; the completion file records that state rather than a substituted hash.
