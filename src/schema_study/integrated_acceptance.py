@@ -102,3 +102,27 @@ def exposure_report(pairs, candidates, schema, mappings):
                     absent.append(row)
                 rows.append(row)
     return {'presentations':len(pairs),'condition_counts':dict(counts),'positive_negative':{'/'.join(k):v for k,v in balance.items()},'documents':len(docs),'document_presentations':dict(docs),'unique_candidates':len(repeats),'repeat_histogram':dict(Counter(repeats.values())), 'unexposed_label_conditions':len(absent),'unexposed_decomposition':dict(Counter(x['cause'] for x in absent)),'shared_unexposed_decomposition':dict(Counter(x['shared_status'] for x in absent)),'unexposed':absent,'category_exposure':rows}
+
+
+def decompose_unexposed(report, candidates, schema, mappings):
+    """Descriptive all-split census only; never supplies training assignment scores."""
+    present = set()
+    for c in candidates:
+        for level in schema['levels']:
+            e = level['level_id']
+            for side in ('a','b'):
+                present.add((e,'entity',mappings[e][concept_key(c['entity_'+side+'_id'],c['native_'+side])]))
+        for level in schema['predicate_levels']:
+            for cat in level['categories']:
+                if set(cat['fine_members']) & set(c['gold_fine_relations']):
+                    present.add((level['level_id'],'predicate',cat['label']))
+    rows=[]
+    for row in report['unexposed']:
+        e,p=row['condition'].split('/')
+        observed=(e if row['kind']=='entity' else p,row['kind'],row['label']) in present
+        cause='absent_from_principal_population' if not observed else 'zero_training_support' if not row['training_support'] else 'supported_but_condition_unexposed'
+        rows.append({**row,'training_only_cause':row['cause'],'cause':cause,'observed_in_any_accepted_split':observed})
+    return {'unexposed_label_conditions':len(rows),'causes':dict(Counter(x['cause'] for x in rows)),
+            'shared_status':dict(Counter(x['shared_status'] for x in rows)), 'rows':rows,
+            'uses_held_out_labels_for_assignment':False,
+            'interpretation':'Cause and shared-status are separate axes; counts must not be added across axes.'}

@@ -125,3 +125,15 @@ class ParserIntegrationTests(unittest.TestCase):
     def test_wrong_shape_fails_format(self):
         x=self.binding().classify_output({'condition':'E0/P0'},'{}')
         self.assertFalse(x['format_valid']);self.assertFalse(x['category_valid'])
+
+class ExposureDecompositionTests(unittest.TestCase):
+    def test_population_absence_differs_from_zero_training_support(self):
+        from schema_study.integrated_acceptance import decompose_unexposed
+        from schema_study.hierarchy_audit import concept_key
+        c={'entity_a_id':'a','entity_b_id':'b','native_a':'ChemicalEntity','native_b':'ChemicalEntity','gold_fine_relations':[]}
+        schema={'levels':[{'level_id':'E0'}],'predicate_levels':[{'level_id':'P0','categories':[]}]}
+        mapping={'E0':{concept_key(x,'ChemicalEntity'):'Seen' for x in ('a','b')}}
+        rows=[{'condition':'E0/P0','kind':'entity','label':label,'training_support':0,'cause':'zero_training_support','shared_status':'unexposed_anywhere'} for label in ('Seen','Absent')]
+        result=decompose_unexposed({'unexposed':rows},[c],schema,mapping)
+        self.assertEqual(result['causes'],{'zero_training_support':1,'absent_from_principal_population':1})
+        self.assertFalse(result['uses_held_out_labels_for_assignment'])
