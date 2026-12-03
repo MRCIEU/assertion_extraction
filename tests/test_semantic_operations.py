@@ -93,6 +93,11 @@ class AtomicTests(unittest.TestCase):
         x=s.atomic_coverage_summary([{'reference_id':'a','denominator':2,'covered':1,'assertion_exists':True,'counts':{'unassessable':1}}]);self.assertIsNone(x['overall_information_coverage']);self.assertEqual(x['bounds_on_available_source_atoms'],[.5,1])
     def test_unknown_source_denominator_preserved(self):
         x=s.atomic_coverage_summary([{'reference_id':'a','denominator':None}]);self.assertIsNone(x['overall_information_coverage']);self.assertEqual(x['unknown_source_denominators'],1)
+    def test_unknown_source_with_assertion_blocks_conditional_score(self):
+        known={'reference_id':'a','denominator':1,'covered':1,'assertion_exists':True}
+        unknown={'reference_id':'b','denominator':None,'assertion_exists':True}
+        x=s.atomic_coverage_summary([known,unknown]);self.assertIsNone(x['conditional_completeness'])
+        x=s.atomic_coverage_summary([known,{**unknown,'assertion_exists':False}]);self.assertEqual(x['conditional_completeness'],1);self.assertIsNone(x['overall_information_coverage'])
     def test_coarse_does_not_entail_refinement(self):
         parents={'fine':'coarse','coarse':'root'}
         self.assertEqual(category_representation('coarse','fine',parents),'logically_entailed_parent')

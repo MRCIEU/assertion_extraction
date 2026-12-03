@@ -824,11 +824,14 @@ def score_semantic_pairs(plan, cached_results, *, completeness=False, diagnostic
 
 def atomic_coverage_summary(rows):
     """Fixed-reference coverage with unknown NLI outcomes and source availability."""
-    seen=set();known=covered=uncertain=conditional_n=conditional_k=conditional_u=unknown_sources=0
+    seen=set();known=covered=uncertain=conditional_n=conditional_k=conditional_u=unknown_sources=conditional_unknown_sources=0
     for row in rows:
         if row['reference_id'] in seen:raise ValueError('Duplicate reference in one condition')
         seen.add(row['reference_id'])
-        if row['denominator'] is None:unknown_sources+=1;continue
+        if row['denominator'] is None:
+            unknown_sources+=1
+            if row.get('assertion_exists') is not False:conditional_unknown_sources+=1
+            continue
         n=row['denominator'];k=row['covered'];u=row.get('counts',{}).get('unassessable',0)
         if any(type(x) is not int or x<0 for x in (n,k,u)) or k+u>n:raise ValueError('Invalid atomic coverage counts')
         if not row['assertion_exists'] and (k or u):raise ValueError('Missing assertion contributes zero retained information')
@@ -836,9 +839,10 @@ def atomic_coverage_summary(rows):
         if row['assertion_exists']:conditional_n+=n;conditional_k+=k;conditional_u+=u
     def score(n,k,u):return k/n if n and not u else None
     return {'overall_information_coverage':score(known,covered,uncertain) if not unknown_sources else None,
-            'conditional_completeness':score(conditional_n,conditional_k,conditional_u),
+            'conditional_completeness':score(conditional_n,conditional_k,conditional_u) if not conditional_unknown_sources else None,
             'known_source_denominator':known,'covered':covered,'unknown_judgments':uncertain,
             'unknown_source_denominators':unknown_sources,
+            'conditional_unknown_source_denominators':conditional_unknown_sources,
             'bounds_on_available_source_atoms':[covered/known,(covered+uncertain)/known] if known else None,
             'n_eligible_references':len(rows),'combined_support_completeness_score':None}
 
