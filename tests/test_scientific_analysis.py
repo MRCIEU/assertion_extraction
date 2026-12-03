@@ -183,6 +183,13 @@ class StatisticsTest(unittest.TestCase):
 
 
 class SourceReuseTest(unittest.TestCase):
+    def test_adjacent_accepted_tables_keep_separate_schemas(self):
+        text = '## 3. Synthetic\n| a | b |\n|---|---|\n| x | 1 |\n| a | b | c |\n|---|---|---|\n| y | 2 | 3 |\n'
+        tables = markdown_tables(text)
+        self.assertEqual(len(tables), 2)
+        self.assertEqual(tables[0]['rows'], [{'a':'x','b':'1'}])
+        self.assertEqual(tables[1]['rows'], [{'a':'y','b':'2','c':'3'}])
+
     def test_manifest_binding_and_byte_identical_reuse(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); schema, *_ = fixture()

@@ -44,8 +44,16 @@ def markdown_tables(text):
                 rows.append(dict(zip(header, cells)))
             output.append({'section': section, 'rows': rows, 'markdown': '\n'.join(current)})
             current.clear()
-    for line in text.splitlines()+['']:
+    lines = text.splitlines()+['']
+    def divider(line):
+        cells = [x.strip() for x in line.strip('|').split('|')]
+        return line.startswith('|') and all('-' in x and set(x) <= set('-: ') for x in cells)
+    for index, line in enumerate(lines):
         if line.startswith('|'):
+            # Accepted reports can concatenate tables without a blank line.
+            # A new header followed by a separator starts a new table.
+            if current and index+1 < len(lines) and divider(lines[index+1]):
+                flush()
             current.append(line)
         else:
             flush()
