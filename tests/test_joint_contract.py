@@ -28,4 +28,15 @@ class ContractTest(unittest.TestCase):
         a=mixed_assignment(ids,cond);b=mixed_assignment(ids[::-1],cond[::-1])
         self.assertEqual(a,b)
         counts=Counter(a.values());self.assertLessEqual(max(counts.values())-min(counts.values()),1)
+    def test_provenance_and_no_cross_prompt_reuse(self):
+        msgs=render_messages('synthetic source',[{'label':'Entity','definition':'Generic entity.'}],[{'label':'R','definition':'Synthetic relation.'}])
+        req=request_record('c','E0/P0',msgs,'schema','population')
+        ref={k:req[k] for k in ('request_id','prompt_sha256','schema_id','population_id','condition')}
+        execution={k:'synthetic' for k in EXECUTION_FIELDS};execution.update(learning_setting='zero_shot',adapter_sha256=None,seed=13)
+        raw=canonical({'entity_a_type':'Entity','entity_b_type':'Entity','relations':[]})
+        result=prediction_record(req,ref,raw,execution,['Entity'],['R'],execution_status='completed',complete=True,input_tokens=4,output_tokens=5)
+        self.assertEqual(result['status'],'valid_negative')
+        with self.assertRaises(ValueError):prediction_record(req,{**ref,'schema_id':'wrong'},raw,execution,['Entity'],['R'],execution_status='completed',complete=True,input_tokens=4,output_tokens=5)
+        changed=prediction_record(req,ref,raw,{**execution,'decoding_sha256':'different'},['Entity'],['R'],execution_status='completed',complete=True,input_tokens=4,output_tokens=5)
+        self.assertNotEqual(result['reuse_identity'],changed['reuse_identity'])
 if __name__=='__main__':unittest.main()

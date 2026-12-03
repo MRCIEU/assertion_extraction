@@ -13,3 +13,7 @@ Method: Five agreement files plus the research plan and the list of decisions st
 | Files and records | What is kept and what is not overwritten |
 
 DrugProt prior use for tuning is unconfirmed. Human review and the external API are not part of this tree.
+
+## 联合 entity typing / relation classification
+
+新的 given-span 联合任务使用 [版本化接口规范](joint_task_interface_v1.zh.md)。该接口供独立的模型环境、执行、预算和语义评估分支接入；历史 RE 输入及主谓词 schema 保持原身份。真实 schema/候选/训练/预测产物必须从获批外部 manifest 读取。准备完成不代表 GPU 执行授权。

@@ -6,7 +6,7 @@
 
 Stage 4A 负责最终实体 schema、主谓词层级、候选总体、BioRED/BC8、提示词、SFT 暴露安排及常规评价。4B 负责冻结本地模型/tokenizer/chat template 与环境；4C 负责分配验证、Slurm 和有界执行；4D 负责 token/工作量、事务式预算与会计；独立语义会话负责 finding 定位及三种评价。不得自动合并分支。新增可选字段可兼容；变更字段含义、标签映射、总体、提示词或训练采样须提高对应版本并重新计算内容身份。
 
-生产者以 UTF-8 JSON/JSONL 写入临时目录，验证后原子发布完成清单。散列为 SHA-256；结构化身份采用 `joint_contract.canonical` 的排序键、无额外空白 JSON。文件校验值散列实际字节。外部路径通过参数传入；消费者不得猜测机器路径。未知 major 版本、缺少完成清单/校验值、未验收 schema 或总体不匹配须拒绝运行。
+生产者以 UTF-8 JSON/JSONL 写入临时目录，验证后原子发布完成清单。散列为 SHA-256；结构化身份采用 `joint_contract.canonical` 的排序键、无额外空白 JSON。文件校验值散列实际字节。大体积 JSONL 可采用确定性 gzip（mtime=0、无原始文件名），扩展名为 `.jsonl.gz`，manifest 的 `encoding=gzip-jsonl` 明确标记；hash 校验压缩文件，prompt identity 仍校验解压后的 canonical messages。外部路径通过参数传入；消费者不得猜测机器路径。未知 major 版本、缺少完成清单/校验值、未验收 schema 或总体不匹配须拒绝运行。
 
 ## 1. schema_manifest.json
 
@@ -18,7 +18,7 @@ Stage 4A 负责最终实体 schema、主谓词层级、候选总体、BioRED/BC8
 
 ## 2. candidates.manifest.json 与 candidates.PRIVATE.jsonl
 
-Manifest 含 `population_id`, `dataset_releases`, `source_files` SHA、`selection_policy`, `context_policy`, `ordering_policy`, `counts`, `exclusion_counts`, `split_overlap_validation`, `files`、`validation_status`。每个候选含 `candidate_id`, `dataset`, `split`, `document_id`, `entity_a_id`, `entity_b_id`, `native_a`, `native_b`, `mentions_a`, `mentions_b`, `source_text`, `source_sha256`, `gold_fine_relations`。mention 使用原始字符半开区间 `start,end` 及内部 mention identity；offset 相对于完整 title+separator+abstract。
+Manifest 含 `population_id`, `dataset_releases`, `source_files` SHA、`selection_policy`, `context_policy`, `ordering_policy`, `counts`, `exclusion_counts`, `split_overlap_validation`, `files`、`validation_status`。发布版本原生别名（例如 Organism → OrganismTaxon）须在 manifest 明确记录，原始文件保持不变。每个候选含 `candidate_id`, `dataset`, `split`, `document_id`, `entity_a_id`, `entity_b_id`, `native_a`, `native_b`, `mentions_a`, `mentions_b`, `source_text`, `source_sha256`, `gold_fine_relations`。mention 使用原始字符半开区间 `start,end` 及内部 mention identity；offset 相对于完整 title+separator+abstract。
 
 主总体只含注释范围内可判定的不同实体无序对。范围外 pair 单独计数，不充当 negative。同一总体用于全部 E×P。A/B 按完整 mention offset 集合的字典序决定，与类型/ID/谓词无关；两个集合相同则记录不可区分并排除。上下文固定完整标题摘要，不按 schema 或 gold 截断。保留复合标识分解后的内部概念对应；重复 span 去重，多重和交叉 overlap 用交错无类型边界表示。源文本若冲突保留标记语法则拒绝准备并报告。
 
@@ -57,3 +57,7 @@ Manifest 含 `population_id`, `dataset_releases`, `source_files` SHA、`selectio
 ## 现有已完成工作的交接
 
 本轮此前完成的只读 BP1 审计脚本为外部 `bp1_audit.py`，三个详细结果为 `machine_audit/scheduler.PRIVATE.json`, `owned_script_conventions.PRIVATE.json`, `environment_metadata.PRIVATE.json`，保留在同一 Stage 4A 外部 preparation 根目录。它们是历史时点的证据，不是执行批准或环境兼容性证明。4C/4B 可复用并按需刷新；本分支不重复实现 Slurm、预算或神经后端。
+
+## 实现入口与集成验证
+
+`python -m schema_study.joint_schema_build` 构造训练参照候选，`scripts/prepare_joint_task.py freeze|prepare` 发布冻结 schema 与数据，`scripts/evaluate_joint_task.py` 在固定条件下做 CPU 评价。通用模块 `closed_entity_schema`, `joint_contract`, `joint_preparation`, `joint_evaluation`, `joint_reporting` 不加载神经模型。`joint_contract.prediction_record` 校验 rendered prompt/reference 对应并绑定执行身份；4B/4C 提供实际 tokenizer/模型/adapter/decoding/resource 字段。4D 读取 task manifest、逐条件字符长度和实际样例数，再使用 4B tokenizer 做精确工作量计算。所有真实文件位置通过外部 manifest 传递，不能把本文的文件名当作完成状态。

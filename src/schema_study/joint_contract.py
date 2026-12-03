@@ -94,3 +94,20 @@ def request_record(candidate_id, condition, messages, schema_id, population_id):
     return {'interface_version':VERSION,'request_id':identity([VERSION,population_id,candidate_id,condition]),
         'condition':condition,'schema_id':schema_id,'population_id':population_id,
         'prompt_version':PROMPT_VERSION,'messages':messages,'prompt_sha256':identity(messages)}
+
+EXECUTION_FIELDS=('model_id','checkpoint_revision','checkpoint_files_sha256','adapter_sha256','learning_setting','seed',
+ 'tokenizer_identity','chat_template_sha256','token_ids_sha256','decoding_sha256','resource_record_id')
+
+def prediction_record(request,reference,raw,execution,entity_labels,predicate_labels,*,execution_status,complete,input_tokens,output_tokens):
+    """Pure ledger producer; execution/allocation belongs to the external caller."""
+    if any(request[k]!=reference[k] for k in ('request_id','prompt_sha256','schema_id','population_id','condition')):raise ValueError('Reference/request mismatch')
+    if identity(request['messages'])!=request['prompt_sha256']:raise ValueError('Rendered input hash mismatch')
+    if any(k not in execution for k in EXECUTION_FIELDS):raise ValueError('Incomplete execution identity')
+    if any(execution[k] is None for k in EXECUTION_FIELDS if k!='adapter_sha256'):raise ValueError('Unknown execution identity')
+    if execution['learning_setting'] not in ('zero_shot','mixed_schema_lora'):raise ValueError('Unsupported learning setting')
+    if (execution['adapter_sha256'] is None)!=(execution['learning_setting']=='zero_shot'):raise ValueError('Adapter/setting mismatch')
+    parsed=parse_output(raw,entity_labels,predicate_labels,execution_status=execution_status,complete=complete)
+    reuse=identity({'prompt_sha256':request['prompt_sha256'],'schema_id':request['schema_id'],'condition':request['condition'],
+      'population_id':request['population_id'],'execution':{k:execution[k] for k in EXECUTION_FIELDS if k!='resource_record_id'}})
+    return {**reference,'interface_version':VERSION,'prompt_version':request['prompt_version'],'execution':execution,'reuse_identity':reuse,
+      'raw_output':raw,'execution_status':execution_status,'output_complete':complete,'input_tokens':input_tokens,'output_tokens':output_tokens,**parsed}
