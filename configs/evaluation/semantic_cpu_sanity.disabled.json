@@ -1,0 +1,108 @@
+{
+  "execution_enabled": false,
+  "proposals": {
+    "certainty": {
+      "version": "semantic-cpu-plan/1",
+      "mode": "certainty",
+      "scope": "synthetic_sanity",
+      "execution_enabled": false,
+      "device": "cpu",
+      "gpus": 0,
+      "automatic_retry": false,
+      "protocol": {
+        "method": "pei_jurgens_2021_sentence_level",
+        "model_id": "pedropei/sentence-level-certainty",
+        "revision": "57bb19e0804a77689ca02f2b1d408d162413cdc2",
+        "output": "raw_single_regression_logit",
+        "annotation_scale": [
+          1,
+          6
+        ],
+        "activation": "none",
+        "max_length": 60,
+        "padding": "right_to_60",
+        "truncation": true,
+        "attention_mask": "omitted_as_in_official_predictor",
+        "input": "exact_sentence_text",
+        "implementation": "Jiaxin-Pei/certainty-estimator:predict_certainty.py",
+        "implementation_revision": "97a130cdb016039b402b27984276a61c92c9b5a6",
+        "implementation_sha256": "c0276b42db2a3a700641da60b50d67b3ac0ccec96adf7260974f6ee8e9a66d0d",
+        "execution_authorised": false
+      },
+      "rows_hash": "b5952f874a44284054f1f5fb134858412e5627c16d877519b98a2de6378e7f94",
+      "limits": {
+        "max_requests": 8,
+        "batch_size": 1,
+        "threads": 2,
+        "memory_mib": 8192,
+        "walltime_seconds": 1200,
+        "max_characters": 3356,
+        "max_input_tokens": 480
+      },
+      "environment_versions": {
+        "torch": "UNSET_AFTER_ENVIRONMENT_APPROVAL",
+        "transformers": "4.56.1",
+        "tokenizers": "0.22.0",
+        "numpy": "UNSET"
+      },
+      "requires": [
+        "acquisition_and_asset_verification",
+        "licence_and_transfer_basis",
+        "exact_environment_identity",
+        "specific_CPU_neural_approval",
+        "scheduled_CPU_allocation"
+      ],
+      "full_inventory_autorun": false
+    },
+    "nli": {
+      "version": "semantic-cpu-plan/1",
+      "mode": "nli",
+      "scope": "synthetic_sanity",
+      "execution_enabled": false,
+      "device": "cpu",
+      "gpus": 0,
+      "automatic_retry": false,
+      "protocol": {
+        "method": "dusek_kasner_2020_directional_nli_application",
+        "model_id": "FacebookAI/roberta-large-mnli",
+        "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+        "labels": [
+          "contradiction",
+          "neutral",
+          "entailment"
+        ],
+        "decision": "argmax_ties_unassessable",
+        "max_length": 512,
+        "truncation": false,
+        "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+        "execution_authorised": false,
+        "application_validated": false,
+        "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+      },
+      "rows_hash": "587206ae795aba262aeac7a02ec47aa52bab7f8b3dc7e4e43912af5bf31b8edf",
+      "limits": {
+        "max_requests": 10,
+        "batch_size": 1,
+        "threads": 2,
+        "memory_mib": 12288,
+        "walltime_seconds": 1200,
+        "max_characters": 620,
+        "max_input_tokens": 5120
+      },
+      "environment_versions": {
+        "torch": "UNSET_AFTER_ENVIRONMENT_APPROVAL",
+        "transformers": "4.56.1",
+        "tokenizers": "0.22.0",
+        "numpy": "UNSET"
+      },
+      "requires": [
+        "acquisition_and_asset_verification",
+        "licence_and_transfer_basis",
+        "exact_environment_identity",
+        "specific_CPU_neural_approval",
+        "scheduled_CPU_allocation"
+      ],
+      "full_inventory_autorun": false
+    }
+  }
+}

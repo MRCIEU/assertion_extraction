@@ -1,0 +1,218 @@
+[
+  {
+    "cache_key": "d771946d3b0c87f1f8d522c1114a51b2aa341757e156a9844e8836e898d83f63",
+    "text": "In this synthetic experiment, compound A reduced marker B.",
+    "protocol": {
+      "method": "pei_jurgens_2021_sentence_level",
+      "model_id": "pedropei/sentence-level-certainty",
+      "revision": "57bb19e0804a77689ca02f2b1d408d162413cdc2",
+      "output": "raw_single_regression_logit",
+      "annotation_scale": [
+        1,
+        6
+      ],
+      "activation": "none",
+      "max_length": 60,
+      "padding": "right_to_60",
+      "truncation": true,
+      "attention_mask": "omitted_as_in_official_predictor",
+      "input": "exact_sentence_text",
+      "implementation": "Jiaxin-Pei/certainty-estimator:predict_certainty.py",
+      "implementation_revision": "97a130cdb016039b402b27984276a61c92c9b5a6",
+      "implementation_sha256": "c0276b42db2a3a700641da60b50d67b3ac0ccec96adf7260974f6ee8e9a66d0d",
+      "execution_authorised": false
+    },
+    "status": "pending_separate_execution_approval",
+    "case": "direct",
+    "synthetic": true
+  },
+  {
+    "cache_key": "8579c86b5ffd9e167d392d5860064c839ffa5a3711ecad37e0b74d762fba9a48",
+    "text": "Compound A may reduce marker B.",
+    "protocol": {
+      "method": "pei_jurgens_2021_sentence_level",
+      "model_id": "pedropei/sentence-level-certainty",
+      "revision": "57bb19e0804a77689ca02f2b1d408d162413cdc2",
+      "output": "raw_single_regression_logit",
+      "annotation_scale": [
+        1,
+        6
+      ],
+      "activation": "none",
+      "max_length": 60,
+      "padding": "right_to_60",
+      "truncation": true,
+      "attention_mask": "omitted_as_in_official_predictor",
+      "input": "exact_sentence_text",
+      "implementation": "Jiaxin-Pei/certainty-estimator:predict_certainty.py",
+      "implementation_revision": "97a130cdb016039b402b27984276a61c92c9b5a6",
+      "implementation_sha256": "c0276b42db2a3a700641da60b50d67b3ac0ccec96adf7260974f6ee8e9a66d0d",
+      "execution_authorised": false
+    },
+    "status": "pending_separate_execution_approval",
+    "case": "hedged",
+    "synthetic": true
+  },
+  {
+    "cache_key": "1565d64898fca9a3a2eff0711e9d478e7b1cc9e3314bb9d627b90d4315dd9b15",
+    "text": "It remains unknown whether compound A changes marker B.",
+    "protocol": {
+      "method": "pei_jurgens_2021_sentence_level",
+      "model_id": "pedropei/sentence-level-certainty",
+      "revision": "57bb19e0804a77689ca02f2b1d408d162413cdc2",
+      "output": "raw_single_regression_logit",
+      "annotation_scale": [
+        1,
+        6
+      ],
+      "activation": "none",
+      "max_length": 60,
+      "padding": "right_to_60",
+      "truncation": true,
+      "attention_mask": "omitted_as_in_official_predictor",
+      "input": "exact_sentence_text",
+      "implementation": "Jiaxin-Pei/certainty-estimator:predict_certainty.py",
+      "implementation_revision": "97a130cdb016039b402b27984276a61c92c9b5a6",
+      "implementation_sha256": "c0276b42db2a3a700641da60b50d67b3ac0ccec96adf7260974f6ee8e9a66d0d",
+      "execution_authorised": false
+    },
+    "status": "pending_separate_execution_approval",
+    "case": "uncertain",
+    "synthetic": true
+  },
+  {
+    "cache_key": "887326412dcba824772020838de7963319da05aedf02e02d0e00d57e7ac44e02",
+    "text": "Compound A did not reduce marker B.",
+    "protocol": {
+      "method": "pei_jurgens_2021_sentence_level",
+      "model_id": "pedropei/sentence-level-certainty",
+      "revision": "57bb19e0804a77689ca02f2b1d408d162413cdc2",
+      "output": "raw_single_regression_logit",
+      "annotation_scale": [
+        1,
+        6
+      ],
+      "activation": "none",
+      "max_length": 60,
+      "padding": "right_to_60",
+      "truncation": true,
+      "attention_mask": "omitted_as_in_official_predictor",
+      "input": "exact_sentence_text",
+      "implementation": "Jiaxin-Pei/certainty-estimator:predict_certainty.py",
+      "implementation_revision": "97a130cdb016039b402b27984276a61c92c9b5a6",
+      "implementation_sha256": "c0276b42db2a3a700641da60b50d67b3ac0ccec96adf7260974f6ee8e9a66d0d",
+      "execution_authorised": false
+    },
+    "status": "pending_separate_execution_approval",
+    "case": "negated",
+    "synthetic": true
+  },
+  {
+    "cache_key": "b94c1aa14b76a4413e7abd5b4584efb8c9e37420e253d6cb2fd373db07c246d0",
+    "text": "Compound A reduced marker B only after exposure to stimulus C.",
+    "protocol": {
+      "method": "pei_jurgens_2021_sentence_level",
+      "model_id": "pedropei/sentence-level-certainty",
+      "revision": "57bb19e0804a77689ca02f2b1d408d162413cdc2",
+      "output": "raw_single_regression_logit",
+      "annotation_scale": [
+        1,
+        6
+      ],
+      "activation": "none",
+      "max_length": 60,
+      "padding": "right_to_60",
+      "truncation": true,
+      "attention_mask": "omitted_as_in_official_predictor",
+      "input": "exact_sentence_text",
+      "implementation": "Jiaxin-Pei/certainty-estimator:predict_certainty.py",
+      "implementation_revision": "97a130cdb016039b402b27984276a61c92c9b5a6",
+      "implementation_sha256": "c0276b42db2a3a700641da60b50d67b3ac0ccec96adf7260974f6ee8e9a66d0d",
+      "execution_authorised": false
+    },
+    "status": "pending_separate_execution_approval",
+    "case": "conditional",
+    "synthetic": true
+  },
+  {
+    "cache_key": "a4764aa7e118ae46257182d4a8c270b14485a5a4c7a3597ee34656d120d0b137",
+    "text": "The investigators suggested that compound A might alter marker B.",
+    "protocol": {
+      "method": "pei_jurgens_2021_sentence_level",
+      "model_id": "pedropei/sentence-level-certainty",
+      "revision": "57bb19e0804a77689ca02f2b1d408d162413cdc2",
+      "output": "raw_single_regression_logit",
+      "annotation_scale": [
+        1,
+        6
+      ],
+      "activation": "none",
+      "max_length": 60,
+      "padding": "right_to_60",
+      "truncation": true,
+      "attention_mask": "omitted_as_in_official_predictor",
+      "input": "exact_sentence_text",
+      "implementation": "Jiaxin-Pei/certainty-estimator:predict_certainty.py",
+      "implementation_revision": "97a130cdb016039b402b27984276a61c92c9b5a6",
+      "implementation_sha256": "c0276b42db2a3a700641da60b50d67b3ac0ccec96adf7260974f6ee8e9a66d0d",
+      "execution_authorised": false
+    },
+    "status": "pending_separate_execution_approval",
+    "case": "attributed",
+    "synthetic": true
+  },
+  {
+    "cache_key": "9c010455e496a90973ee25a25e160882e1e83c262bb7dc546d75a5f40bafce3a",
+    "text": "In the synthetic study, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, the measured biomarker was recorded, although the relationship remained uncertain.",
+    "protocol": {
+      "method": "pei_jurgens_2021_sentence_level",
+      "model_id": "pedropei/sentence-level-certainty",
+      "revision": "57bb19e0804a77689ca02f2b1d408d162413cdc2",
+      "output": "raw_single_regression_logit",
+      "annotation_scale": [
+        1,
+        6
+      ],
+      "activation": "none",
+      "max_length": 60,
+      "padding": "right_to_60",
+      "truncation": true,
+      "attention_mask": "omitted_as_in_official_predictor",
+      "input": "exact_sentence_text",
+      "implementation": "Jiaxin-Pei/certainty-estimator:predict_certainty.py",
+      "implementation_revision": "97a130cdb016039b402b27984276a61c92c9b5a6",
+      "implementation_sha256": "c0276b42db2a3a700641da60b50d67b3ac0ccec96adf7260974f6ee8e9a66d0d",
+      "execution_authorised": false
+    },
+    "status": "pending_separate_execution_approval",
+    "case": "long",
+    "synthetic": true
+  },
+  {
+    "cache_key": "74e46c9b49be92a4fc25cf57bf8ad2e7d21db7f0127cfc131462ed228592766f",
+    "text": "The synthetic report states that measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, measurements were repeated under the same conditions, and no reduction was established.",
+    "protocol": {
+      "method": "pei_jurgens_2021_sentence_level",
+      "model_id": "pedropei/sentence-level-certainty",
+      "revision": "57bb19e0804a77689ca02f2b1d408d162413cdc2",
+      "output": "raw_single_regression_logit",
+      "annotation_scale": [
+        1,
+        6
+      ],
+      "activation": "none",
+      "max_length": 60,
+      "padding": "right_to_60",
+      "truncation": true,
+      "attention_mask": "omitted_as_in_official_predictor",
+      "input": "exact_sentence_text",
+      "implementation": "Jiaxin-Pei/certainty-estimator:predict_certainty.py",
+      "implementation_revision": "97a130cdb016039b402b27984276a61c92c9b5a6",
+      "implementation_sha256": "c0276b42db2a3a700641da60b50d67b3ac0ccec96adf7260974f6ee8e9a66d0d",
+      "execution_authorised": false
+    },
+    "status": "pending_separate_execution_approval",
+    "case": "long_negated",
+    "synthetic": true
+  }
+]
