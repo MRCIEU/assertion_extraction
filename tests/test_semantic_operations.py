@@ -132,6 +132,16 @@ class PopulationCacheTests(unittest.TestCase):
 
 
 class OperationalScoringTests(unittest.TestCase):
+    def test_packaged_synthetic_decomposition_fixtures(self):
+        import importlib.util
+        path=Path(__file__).resolve().parents[1]/'scripts/prepare_semantic_operations.py'
+        spec=importlib.util.spec_from_file_location('prepare_semantic_operations',path)
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        with patch.object(module,'render_tokens',return_value={'prompt_tokens':3,'input_ids':[1,2,3]}):
+            rows=module.synthetic_decomposition_requests(None)
+        self.assertEqual(len(rows),4)
+        self.assertTrue(all(r['synthetic'] and r['split']=='synthetic' for r in rows))
+        self.assertEqual(len({r['cache_key'] for r in rows}),4)
     def test_multiple_findings_get_separate_decomposition_requests(self):
         d,c,q,raw,*_=fixture();split=d['text'].index('. ')+1
         raw['findings']=[{'spans':[{'start':0,'end':split,'quotation':d['text'][:split]}]},{'spans':[{'start':split+1,'end':len(d['text']),'quotation':d['text'][split+1:]}]}]

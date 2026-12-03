@@ -109,14 +109,30 @@ def prepare(cfg):
             for c in (eligible[0],eligible[-1]):
                 q=request(c);rendered=render_tokens(tokenizer,q['messages']);q.update(input_tokens=rendered['prompt_tokens'],input_ids_sha256=stable_hash(rendered['input_ids']),split=split,synthetic=False);smoke.append(q)
     write('localisation_smoke.PRIVATE.json',smoke)
+    finish_preparation(cfg,out,population,qconfig,tokenizer,token_identity,smoke,tokens,
+                       len(links),len(certainty['requests']),len(sentences))
+
+
+def synthetic_decomposition_requests(tokenizer):
     # Source-only synthetic findings, explicitly not locator/decomposer predictions.
     decomposition=[]
     for index,text in enumerate(['Compound A reduced marker B.','Compound A did not reduce marker B.','Compound A may reduce marker B after stimulus C.','Compound A was administered. Marker B subsequently decreased, but the investigators did not establish causation.']):
-        d={'document_id':'synthetic-'+str(index),'text':text,'title_char_end':0,'abstract_char_start':0,'separator':''}
+        d={'document_id':'synthetic-'+str(index),'text':text,'title_char_end':0,'abstract_char_start':0,'separator':'','split':'synthetic'}
         a=text.index('Compound A');b=text.index('marker B') if 'marker B' in text else text.index('Marker B')
         c={'candidate_id':'synthetic-'+str(index),'document_id':d['document_id'],'source_version':'synthetic/1','entity_a_id':'synthetic-A','entity_b_id':'synthetic-B','mentions_a':[{'start':a,'end':a+10}],'mentions_b':[{'start':b,'end':b+8}]}
         q=pair_localisation_request(d,c);response=json.dumps({'status':'located','complete':True,'findings':[{'spans':[{'start':0,'end':len(text),'quotation':text}]}],'reason':'synthetic manually supplied finding'})
         parsed=parse_pair_localisation(d,c,response);decomp=atomic_recall_request(d,q,parsed)['request'];enc=render_tokens(tokenizer,decomp['messages']);decomp.update(input_tokens=enc['prompt_tokens'],input_ids_sha256=stable_hash(enc['input_ids']),synthetic=True,split='synthetic');decomposition.append(decomp)
+    return decomposition
+
+
+def finish_preparation(cfg,out,population,qconfig,tokenizer,token_identity,smoke,tokens,
+                       localisation_occurrences,certainty_count,sentence_count):
+    """Finish bounded proposals from verified inputs, including retained token counts."""
+    if not os.environ.get('SLURM_JOB_ID') or os.environ.get('PYTHONNOUSERSITE')!='1':raise ValueError('Clean CPU allocation required')
+    if any(os.environ.get(k,'') not in ('','0') for k in ('SLURM_GPUS','SLURM_GPUS_ON_NODE','SLURM_JOB_GPUS')):raise ValueError('CPU allocation only')
+    def write(name,value):
+        (out/name).write_text(json.dumps(value,ensure_ascii=False,indent=2)+'\n')
+    decomposition=synthetic_decomposition_requests(tokenizer)
     write('decomposition_smoke.SYNTHETIC.json',decomposition)
     model_context=json.loads((Path(qconfig['checkpoint_path'])/'config.json').read_text())['max_position_embeddings']
     proposals={}
@@ -142,10 +158,10 @@ def prepare(cfg):
              'requires':['specific_semantic_GPU_smoke_approval','single_existing_ledger_reservation_and_claim','method_specific_runtime_binding','terminal_accounting'],
              'automatic_retry':False,'full_population_autorun':False,'summary':summary}
     write('neural_smoke_proposals.disabled.PRIVATE.json',proposals)
-    write('workload.PRIVATE.json',{'source_localisation':{'unique_requests':len(loc),'occurrences':len(links),'input_tokens':sum(tokens.values()),'max_input_tokens':max(tokens.values()),'maximum_output_allowance':2048*len(loc),'output_tokens_measured':False},
+    write('workload.PRIVATE.json',{'source_localisation':{'unique_requests':len(tokens),'occurrences':localisation_occurrences,'input_tokens':sum(tokens.values()),'max_input_tokens':max(tokens.values()),'maximum_output_allowance':2048*len(tokens),'output_tokens_measured':False},
         'localisation_context':{'maximum_sequence_tokens':max(tokens.values())+2048,'model_context':model_context,
             'over_context':sum(n+2048>model_context for n in tokens.values()),'truncation_allowed':False},
-        'certainty':{'unique_requests':len(certainty['requests']),'sentence_occurrences':len(sentences),'processed_padded_tokens':60*len(certainty['requests']),'complete_token_lengths':None,'truncation_flags':None,'reason':'evaluator tokenizer acquisition not authorised'},
+        'certainty':{'unique_requests':certainty_count,'sentence_occurrences':sentence_count,'processed_padded_tokens':60*certainty_count,'complete_token_lengths':None,'truncation_flags':None,'reason':'evaluator tokenizer acquisition not authorised'},
         'source_decomposition':{'unique_requests':None,'reason':'actual complete localised findings do not yet exist; decompose each unique fixed finding once'},
         'support_NLI':{'unique_requests':None,'reason':'formal positive assertions and localised findings unavailable'},
         'completeness_NLI':{'unique_requests':None,'reason':'fixed reviewed source atoms and assertion variants unavailable'},
