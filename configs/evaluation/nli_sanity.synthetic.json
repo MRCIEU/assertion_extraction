@@ -1,0 +1,272 @@
+[
+  {
+    "premise": "Compound A reduced marker B.",
+    "hypothesis": "Compound A reduced marker B.",
+    "cache_key": "c674d4e3cfb819d5f6399e99d70b23fd99b7505edd71a42a45775e3ec17104a6",
+    "protocol": {
+      "method": "dusek_kasner_2020_directional_nli_application",
+      "model_id": "FacebookAI/roberta-large-mnli",
+      "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+      "labels": [
+        "contradiction",
+        "neutral",
+        "entailment"
+      ],
+      "decision": "argmax_ties_unassessable",
+      "max_length": 512,
+      "truncation": false,
+      "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+      "execution_authorised": false,
+      "application_validated": false,
+      "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+    },
+    "status": "pending_token_length_check_and_execution_approval",
+    "case": "identity",
+    "synthetic": true,
+    "synthetic_textual_judgment": "entailment",
+    "not_neural_accuracy_evidence": true
+  },
+  {
+    "premise": "Compound A did not reduce marker B.",
+    "hypothesis": "Compound A reduced marker B.",
+    "cache_key": "50908a84a40a5ce67c5fb3e77946b452ec28adaec94d494c1d608dd120b2af81",
+    "protocol": {
+      "method": "dusek_kasner_2020_directional_nli_application",
+      "model_id": "FacebookAI/roberta-large-mnli",
+      "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+      "labels": [
+        "contradiction",
+        "neutral",
+        "entailment"
+      ],
+      "decision": "argmax_ties_unassessable",
+      "max_length": 512,
+      "truncation": false,
+      "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+      "execution_authorised": false,
+      "application_validated": false,
+      "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+    },
+    "status": "pending_token_length_check_and_execution_approval",
+    "case": "negation",
+    "synthetic": true,
+    "synthetic_textual_judgment": "contradiction",
+    "not_neural_accuracy_evidence": true
+  },
+  {
+    "premise": "Compound A may reduce marker B.",
+    "hypothesis": "Compound A definitely reduces marker B.",
+    "cache_key": "a5fb82b0b653f7e562eca72ee17e8a639939e654d1345b15e3a860d7ba767d93",
+    "protocol": {
+      "method": "dusek_kasner_2020_directional_nli_application",
+      "model_id": "FacebookAI/roberta-large-mnli",
+      "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+      "labels": [
+        "contradiction",
+        "neutral",
+        "entailment"
+      ],
+      "decision": "argmax_ties_unassessable",
+      "max_length": 512,
+      "truncation": false,
+      "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+      "execution_authorised": false,
+      "application_validated": false,
+      "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+    },
+    "status": "pending_token_length_check_and_execution_approval",
+    "case": "hedging",
+    "synthetic": true,
+    "synthetic_textual_judgment": "neutral",
+    "not_neural_accuracy_evidence": true
+  },
+  {
+    "premise": "Compound A was associated with marker B.",
+    "hypothesis": "Compound A caused marker B.",
+    "cache_key": "0088147f8e57733bfb1eba2b17cf71080aa81af39fb35c780e425d1636cf2282",
+    "protocol": {
+      "method": "dusek_kasner_2020_directional_nli_application",
+      "model_id": "FacebookAI/roberta-large-mnli",
+      "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+      "labels": [
+        "contradiction",
+        "neutral",
+        "entailment"
+      ],
+      "decision": "argmax_ties_unassessable",
+      "max_length": 512,
+      "truncation": false,
+      "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+      "execution_authorised": false,
+      "application_validated": false,
+      "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+    },
+    "status": "pending_token_length_check_and_execution_approval",
+    "case": "association_causation",
+    "synthetic": true,
+    "synthetic_textual_judgment": "neutral",
+    "not_neural_accuracy_evidence": true
+  },
+  {
+    "premise": "Compound A reduced marker B.",
+    "hypothesis": "Compound A reduced marker B after 24 hours.",
+    "cache_key": "addb1670bec9c3c3e9e12cd29af8ef6f2a6b846ddc9a4ee6515b69c977166737",
+    "protocol": {
+      "method": "dusek_kasner_2020_directional_nli_application",
+      "model_id": "FacebookAI/roberta-large-mnli",
+      "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+      "labels": [
+        "contradiction",
+        "neutral",
+        "entailment"
+      ],
+      "decision": "argmax_ties_unassessable",
+      "max_length": 512,
+      "truncation": false,
+      "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+      "execution_authorised": false,
+      "application_validated": false,
+      "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+    },
+    "status": "pending_token_length_check_and_execution_approval",
+    "case": "omission",
+    "synthetic": true,
+    "synthetic_textual_judgment": "neutral",
+    "not_neural_accuracy_evidence": true
+  },
+  {
+    "premise": "Entity A is a biological entity.",
+    "hypothesis": "Entity A is a protein kinase.",
+    "cache_key": "bbd00d678436c52f5549379675f50de90654f5f0ed8724da23efc6d9c7bd3c8d",
+    "protocol": {
+      "method": "dusek_kasner_2020_directional_nli_application",
+      "model_id": "FacebookAI/roberta-large-mnli",
+      "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+      "labels": [
+        "contradiction",
+        "neutral",
+        "entailment"
+      ],
+      "decision": "argmax_ties_unassessable",
+      "max_length": 512,
+      "truncation": false,
+      "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+      "execution_authorised": false,
+      "application_validated": false,
+      "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+    },
+    "status": "pending_token_length_check_and_execution_approval",
+    "case": "coarse_fine",
+    "synthetic": true,
+    "synthetic_textual_judgment": "neutral",
+    "not_neural_accuracy_evidence": true
+  },
+  {
+    "premise": "Entity A is a protein kinase.",
+    "hypothesis": "Entity A is a protein.",
+    "cache_key": "aaac3a6be18c41e0c002ae8bd6e6665a76044979889c43b493fe84cc26c0736b",
+    "protocol": {
+      "method": "dusek_kasner_2020_directional_nli_application",
+      "model_id": "FacebookAI/roberta-large-mnli",
+      "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+      "labels": [
+        "contradiction",
+        "neutral",
+        "entailment"
+      ],
+      "decision": "argmax_ties_unassessable",
+      "max_length": 512,
+      "truncation": false,
+      "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+      "execution_authorised": false,
+      "application_validated": false,
+      "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+    },
+    "status": "pending_token_length_check_and_execution_approval",
+    "case": "fine_coarse",
+    "synthetic": true,
+    "synthetic_textual_judgment": "entailment",
+    "not_neural_accuracy_evidence": true
+  },
+  {
+    "premise": "The report mentioned aspirin.",
+    "hypothesis": "Aspirin is a drug.",
+    "cache_key": "10b4e012ef36da85bfb0c87758c8a5a7df47f4ab53c0c9a0ff5d0325863fe5bb",
+    "protocol": {
+      "method": "dusek_kasner_2020_directional_nli_application",
+      "model_id": "FacebookAI/roberta-large-mnli",
+      "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+      "labels": [
+        "contradiction",
+        "neutral",
+        "entailment"
+      ],
+      "decision": "argmax_ties_unassessable",
+      "max_length": 512,
+      "truncation": false,
+      "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+      "execution_authorised": false,
+      "application_validated": false,
+      "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+    },
+    "status": "pending_token_length_check_and_execution_approval",
+    "case": "external_name",
+    "synthetic": true,
+    "synthetic_textual_judgment": "neutral",
+    "not_neural_accuracy_evidence": true
+  },
+  {
+    "premise": "The report mentioned Entity A.",
+    "hypothesis": "Entity A is a drug.",
+    "cache_key": "eee5b76ba2748e2aa731e528a6a5089c3a867a7dc59b39414b8c18318948db6b",
+    "protocol": {
+      "method": "dusek_kasner_2020_directional_nli_application",
+      "model_id": "FacebookAI/roberta-large-mnli",
+      "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+      "labels": [
+        "contradiction",
+        "neutral",
+        "entailment"
+      ],
+      "decision": "argmax_ties_unassessable",
+      "max_length": 512,
+      "truncation": false,
+      "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+      "execution_authorised": false,
+      "application_validated": false,
+      "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+    },
+    "status": "pending_token_length_check_and_execution_approval",
+    "case": "masked_name",
+    "synthetic": true,
+    "synthetic_textual_judgment": "neutral",
+    "not_neural_accuracy_evidence": true
+  },
+  {
+    "premise": "Compound A reduced marker B only after stimulus C.",
+    "hypothesis": "Compound A always reduces marker B.",
+    "cache_key": "e7dd8ef22dbb47d6f179b0019eeaa69e6d0c2b8ae82ae9e68e9c95b2ead1b0d1",
+    "protocol": {
+      "method": "dusek_kasner_2020_directional_nli_application",
+      "model_id": "FacebookAI/roberta-large-mnli",
+      "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+      "labels": [
+        "contradiction",
+        "neutral",
+        "entailment"
+      ],
+      "decision": "argmax_ties_unassessable",
+      "max_length": 512,
+      "truncation": false,
+      "pair_encoding": "native_tokenizer_pair_with_special_tokens",
+      "execution_authorised": false,
+      "application_validated": false,
+      "reference_implementation_revision": "34f304afead25d28c49be6a1cfe6d82bc5e45f29"
+    },
+    "status": "pending_token_length_check_and_execution_approval",
+    "case": "condition",
+    "synthetic": true,
+    "synthetic_textual_judgment": "neutral",
+    "not_neural_accuracy_evidence": true
+  }
+]

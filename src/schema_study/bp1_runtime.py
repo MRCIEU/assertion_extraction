@@ -69,7 +69,11 @@ def main():
                 execute_wave(bindings, rows, output, allocation_deadline=allocation_deadline)
             else:
                 from schema_study.bp1_smoke import execute_backend
-                execute_backend(plan,rows,bindings,output)
+                try:
+                    execute_backend(plan,rows,bindings,output)
+                finally:
+                    if hasattr(bindings, "seal_results"):
+                        bindings.seal_results(output, rows)
             observation.complete()
     except BaseException as exc:
         torch_module=sys.modules.get('torch')

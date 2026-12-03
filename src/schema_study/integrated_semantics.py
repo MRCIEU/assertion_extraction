@@ -64,3 +64,49 @@ def semantic_condition_id(condition, execution):
 def expected_slot(candidate_id, condition, population_id, schema_id, execution):
     return {'candidate_id':candidate_id,'condition_id':semantic_condition_id(condition,execution),
             'source_version':population_id,'schema_hash':schema_id}
+
+
+def operational_assertions(candidate, target, frozen, condition):
+    """One deterministic renderer supplies named and identity-masked views."""
+    from schema_study.semantic_evaluation import stable_hash
+    named=verbalise_joint(candidate,target,frozen,condition)
+    masked=verbalise_schema_assertion('Entity A','Entity B',target,schema_adapter(frozen,condition))
+    propositions=[];exclusions=[]
+    if named['status']=='verbalised':
+        for row in named['category_statements']:
+            if row['include_in_source_nli']:
+                propositions.append({'atom_id':stable_hash(['entity_category',row]),'component':'entity_category','text':row['text'],'definition_source':row['definition_source']})
+            else:exclusions.append({**row,'reason':'operational_residual' if row['kind']=='operational_residual' else 'generic_identity_only'})
+        for row in named['relations']:
+            propositions.append({'atom_id':stable_hash(['relation',row]),'component':'relation','text':row['text'],'definition_source':row['definition_source']})
+    return {'named':named,'masked':masked,'propositions':propositions,'exclusions':exclusions,
+            'external_ontology_is_source_evidence':False,'name_presence_proves_refinement':False}
+
+
+def category_representation(required_id, emitted_id, parents):
+    """Only an explicit frozen parent chain licenses a logically weaker category."""
+    if required_id==emitted_id:return 'explicit'
+    seen=set();current=emitted_id
+    while current in parents and parents[current] is not None:
+        if current in seen:raise ValueError('Cyclic frozen parent map')
+        seen.add(current);current=parents[current]
+        if current==required_id:return 'logically_entailed_parent'
+    return 'not_represented_by_category; name_knowledge_cannot_override'
+
+
+def semantic_candidate_union(candidates, predictions, expected, *, frozen_sample_ids=None):
+    """Select reference positives plus union of predicted positives, never by scores."""
+    from schema_study.semantic_evaluation import evaluation_population
+    indexed={c['candidate_id']:c for c in candidates}
+    if len(indexed)!=len(candidates):raise ValueError('Duplicate task candidates')
+    if any(x['candidate_id'] not in indexed for x in expected):raise ValueError('Foreign expected candidate')
+    population=evaluation_population([],predictions,expected)
+    rows=population['rows']
+    selected={cid for cid,c in indexed.items() if c['gold_fine_relations']}
+    selected.update(x['candidate_id'] for x in rows if x['positive_assertion'])
+    if frozen_sample_ids is not None:
+        if set(frozen_sample_ids)-set(indexed):raise ValueError('Foreign sampled candidate')
+        selected &= set(frozen_sample_ids)
+    return {'candidate_ids':sorted(selected),'occurrences':[r for r in rows if r['candidate_id'] in selected],
+            'selection':'reference-positive plus any predicted-positive across all settings/conditions',
+            'localisation_once_per_candidate':True,'unlocalisable_predictions_retained':True}

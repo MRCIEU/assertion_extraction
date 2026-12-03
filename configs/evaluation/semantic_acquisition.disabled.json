@@ -1,0 +1,115 @@
+{
+  "version": "semantic-evaluator-acquisition/1",
+  "acquisition_authorised": false,
+  "ceiling_bytes": 2500000000,
+  "models": {
+    "certainty": {
+      "model_id": "pedropei/sentence-level-certainty",
+      "revision": "57bb19e0804a77689ca02f2b1d408d162413cdc2",
+      "files": [
+        {
+          "name": "config.json",
+          "bytes": 712,
+          "git_blob_sha1": "9dece622dcc0119e92905d18ece5e33729c643de",
+          "sha256": null
+        },
+        {
+          "name": "pytorch_model.bin",
+          "bytes": 439766281,
+          "git_blob_sha1": "8acc7c776ae2afc2166f7d820e483bfb3c5d3590",
+          "sha256": "c8b62d7f768ca5547dcec284f79b9764882bb01bd52abee1b018cab058ed6537"
+        },
+        {
+          "name": "special_tokens_map.json",
+          "bytes": 112,
+          "git_blob_sha1": "e7b0375001f109a6b8873d756ad4f7bbb15fbaa5",
+          "sha256": null
+        },
+        {
+          "name": "tokenizer_config.json",
+          "bytes": 423,
+          "git_blob_sha1": "46b20ca503c03ac9bf58342d2900803cea56957a",
+          "sha256": null
+        },
+        {
+          "name": "vocab.txt",
+          "bytes": 227845,
+          "git_blob_sha1": "8a2c6673dbaca55493a7449f60f0bf6c18a7e107",
+          "sha256": null
+        }
+      ],
+      "total_bytes": 439995373,
+      "metadata_url": "https://huggingface.co/api/models/pedropei/sentence-level-certainty/revision/57bb19e0804a77689ca02f2b1d408d162413cdc2?blobs=true",
+      "weight_use_status": "unresolved_no_explicit_weight_licence",
+      "code_licence": "MIT",
+      "acquisition_authorised": false,
+      "local_files_only": true,
+      "trust_remote_code": false
+    },
+    "nli": {
+      "model_id": "FacebookAI/roberta-large-mnli",
+      "revision": "2a8f12d27941090092df78e4ba6f0928eb5eac98",
+      "files": [
+        {
+          "name": "config.json",
+          "bytes": 688,
+          "git_blob_sha1": "2720f2d9d516d6cab2018518932f823713fa580d",
+          "sha256": null
+        },
+        {
+          "name": "merges.txt",
+          "bytes": 456318,
+          "git_blob_sha1": "226b0752cac7789c48f0cb3ec53eda48b7be36cc",
+          "sha256": null
+        },
+        {
+          "name": "model.safetensors",
+          "bytes": 1425698116,
+          "git_blob_sha1": "7da41e853def7c01b92e5960c7cdea660c975e1e",
+          "sha256": "f4dbab1bceb16f9800f7b9a9c96b187d5400511b66982e4e845de920f69b89b5"
+        },
+        {
+          "name": "tokenizer.json",
+          "bytes": 1355863,
+          "git_blob_sha1": "ad0bcbeb288f0d1373d88e0762e66357f55b8311",
+          "sha256": null
+        },
+        {
+          "name": "tokenizer_config.json",
+          "bytes": 25,
+          "git_blob_sha1": "34ddbd64a4cd3f2d9d8a9120d3662d0bf91baead",
+          "sha256": null
+        },
+        {
+          "name": "vocab.json",
+          "bytes": 898823,
+          "git_blob_sha1": "5606f48548d99a9829d10a96cd364b816b02cd21",
+          "sha256": null
+        }
+      ],
+      "total_bytes": 1428409833,
+      "metadata_url": "https://huggingface.co/api/models/FacebookAI/roberta-large-mnli/revision/2a8f12d27941090092df78e4ba6f0928eb5eac98?blobs=true",
+      "weight_use_status": "MIT_model_card",
+      "code_licence": "upstream_nlgi_eval_code_not_copied",
+      "acquisition_authorised": false,
+      "local_files_only": true,
+      "trust_remote_code": false
+    }
+  },
+  "combined_required_bytes": 1868405206,
+  "combined_weight_bytes": 1865464397,
+  "institutional_transfer_status": "authenticated_HPC_transfer_document_not_verified; existing snapshot is CAS login page",
+  "requires": [
+    "specific_researcher_acquisition_approval",
+    "certainty_weight_permission",
+    "institutional_transfer_method_and_quota_verification"
+  ],
+  "forbidden": [
+    "alternative_NLI_models",
+    "aspect_certainty",
+    "new_large_LLM",
+    "unmerged_safetensors_conversion_PR"
+  ],
+  "certainty_bin_loader_requirement": "torch >=2.6; no safety-check bypass; separate approved environment if needed",
+  "checked_on": "2026-12-03"
+}
