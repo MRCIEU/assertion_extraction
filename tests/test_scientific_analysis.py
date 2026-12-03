@@ -197,6 +197,8 @@ class SourceReuseTest(unittest.TestCase):
         self.assertEqual(table['rows'], [{'native_pair':'ChemicalEntity|ChemicalEntity','before':'1'}])
         self.assertIn('ChemicalEntity\\|ChemicalEntity', table['markdown'])
         self.assertTrue(table['presentation_repairs'])
+        missing = markdown_tables(text.replace('ChemicalEntity|ChemicalEntity', 'ChemicalEntity|unavailable'))[0]
+        self.assertEqual(missing['rows'][0]['native_pair'], 'ChemicalEntity|unavailable')
         with self.assertRaises(ValueError):
             markdown_tables(text.replace('ChemicalEntity|ChemicalEntity', 'unrecognised|value'))
 

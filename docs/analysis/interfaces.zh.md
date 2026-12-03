@@ -41,4 +41,4 @@ PYTHONPATH=src python -m unittest discover -s tests -p 'test_scientific_analysis
 
 当前 hierarchy 与表示统计图直接复用 Stage4A 的八组 PNG/PDF；最终 package 内保存旧图逐字节哈希。Stage4I 已接受报告的第2、3节 Markdown 表按原单元格提取，保留 section 和源文件身份，不重新筛选候选或运行历史分析。当前 schema 的类别数和 local cuts 仅作读取呈现。CPU 测试证明接口与复用一致性，不证明尚未执行的神经结果。
 
-已确认的报告格式缺陷：Stage4I 有相邻表格未留空行，以及 native_pair 单元格中未转义的竖线。读取器按表头与分隔行恢复表边界；只在两个已知原生类型之间无损恢复 native_pair 的字面竖线。派生 Markdown 对该竖线转义，CSV 保留原值，SOURCE_REUSE 记录修复；原报告和数值均不修改。
+已确认的报告格式缺陷：Stage4I 有相邻表格未留空行，以及 native_pair 单元格中未转义的竖线。读取器按表头与分隔行恢复表边界；只在已知原生类型或原报告显式 unavailable 分组之间无损恢复 native_pair 的字面竖线。派生 Markdown 对该竖线转义，CSV 保留原值，SOURCE_REUSE 记录修复；原报告和数值均不修改。

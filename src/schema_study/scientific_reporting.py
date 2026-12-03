@@ -38,7 +38,7 @@ def markdown_tables(text):
             header = [x.strip() for x in current[0].strip('|').split('|')]
             rows, repairs = [], []
             native_types = {'CellLine', 'ChemicalEntity', 'DiseaseOrPhenotypicFeature',
-                            'GeneOrGeneProduct', 'OrganismTaxon', 'SequenceVariant'}
+                            'GeneOrGeneProduct', 'OrganismTaxon', 'SequenceVariant', 'unavailable'}
             for line in current[2:]:
                 cells = [x.strip() for x in line.strip('|').split('|')]
                 if len(cells) == len(header)+1 and 'native_pair' in header:
