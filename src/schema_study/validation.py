@@ -39,3 +39,30 @@ class ValidationReport:
             "counts": self.counts,
             "issues": self.issues,
         }
+
+
+def mention_identity_reasons(mention, candidate, side, documents, split_map):
+    """Validate the production entity schema: split is owned by its document.
+
+    BioRED entities.jsonl omits split. Absence is valid only when both canonical
+    document and split-table joins agree with the candidate. An explicit split,
+    if supplied, must also agree; it never overrides either authoritative join.
+    """
+    reasons = []
+    document_id = mention.get('document_id')
+    if document_id != candidate.get('document_id'):
+        reasons.append('document_identity')
+    document = documents.get(document_id)
+    split_record = split_map.get(document_id)
+    expected_split = candidate.get('split')
+    if (not document or not split_record or not expected_split
+        or document.get('split') != expected_split
+        or split_record.get('split') != expected_split):
+        reasons.append('authoritative_document_split')
+    if 'split' in mention and mention['split'] != expected_split:
+        reasons.append('explicit_mention_split_conflict')
+    if str(mention.get('concept_id')) != str(candidate.get(f'argument_{side}_id')):
+        reasons.append('concept_identity')
+    if mention.get('entity_type') != candidate.get(f'argument_{side}_type'):
+        reasons.append('native_entity_type')
+    return reasons

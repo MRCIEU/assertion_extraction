@@ -245,3 +245,60 @@ def _ancestor_chain(identifier: str, names: dict[str, str], parents: dict[str, l
         current = parent
     chain.reverse()
     return chain, alternatives
+
+
+def load_gene_metadata(directory: Path) -> dict[str, dict]:
+    """NCBI locus biotypes and stated HGNC cross-references, without symbol guessing.
+
+    This richer opt-in reader does not change load_gene_types or historical
+    classification outputs. Missing species files remain missing coverage.
+    """
+    import csv
+    found = {}
+    for path in sorted(directory.glob('*.gene_info.gz')):
+        with gzip.open(path, 'rt', encoding='utf-8') as handle:
+            fields=handle.readline().lstrip('#').rstrip('\n').split('\t')
+            for row in csv.DictReader(handle,fieldnames=fields,delimiter='\t'):
+                key=row['GeneID']
+                item={'tax_id':row['tax_id'],'type_of_gene':row['type_of_gene'],
+                      'hgnc_ids':[x.split(':',1)[1] for x in row.get('dbXrefs','').split('|') if x.startswith('HGNC:')],
+                      'source_file':path.name}
+                if key in found and found[key]!=item:raise ValueError('Conflicting NCBI Gene records')
+                found[key]=item
+    return found
+
+
+def load_hgnc_groups(directory: Path) -> dict:
+    """Preserve HGNC's overlapping membership and full parent DAG."""
+    import csv
+    from collections import defaultdict
+    def rows(name):
+        with (directory/name).open(encoding='utf-8-sig',newline='') as handle:
+            return list(csv.DictReader(handle))
+    groups={r['id']:r['name'] for r in rows('family.csv')}
+    parents=defaultdict(set);members=defaultdict(set);by_gene=defaultdict(set)
+    for r in rows('hierarchy.csv'):
+        parents[r['child_fam_id']].add(r['parent_fam_id'])
+    for r in rows('gene_has_family.csv'):
+        key=r['hgnc_id'].removeprefix('HGNC:')
+        by_gene[key].add(r['family_id']);members[r['family_id']].add(key)
+    return {'names':groups,'parents':dict(parents),'by_gene':dict(by_gene),'direct_members':dict(members)}
+
+
+def load_obo_class_graph(path: Path) -> dict:
+    """Names and is_a only; obsolete terms and non-taxonomic relations excluded."""
+    names={};parents={};version=None;current={}
+    def save():
+        if current.get('stanza')=='Term' and current.get('id') and not current.get('obsolete'):
+            names[current['id']]=current.get('name','')
+            parents[current['id']]=current.get('parents',[])
+    with path.open(encoding='utf-8') as handle:
+        for line in handle:
+            if line.startswith('data-version: '):version=line.split(': ',1)[1].strip()
+            elif line.startswith('['):save();current={'stanza':line.strip().strip('[]')}
+            elif line.startswith('id: '):current['id']=line[4:].strip()
+            elif line.startswith('name: '):current['name']=line[6:].strip()
+            elif line.startswith('is_a: '):current.setdefault('parents',[]).append(line.split()[1])
+            elif line.startswith('is_obsolete: true'):current['obsolete']=True
+        save()
+    return {'names':names,'parents':parents,'version':version}

@@ -1,0 +1,12 @@
+name: schema-hierarchy-cpu
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.10,<3.13
+  - pyarrow>=18,<23
+  - pyyaml>=6,<7
+  - matplotlib>=3.7,<4
+  - numpy>=1.24,<3
+  - pytest>=8,<10
+# No tokenizer, neural framework, model weights or model runtime is required.
+# Record the exact resolved environment with each private scientific run.
