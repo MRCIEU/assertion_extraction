@@ -19,3 +19,10 @@ class PreparationTest(unittest.TestCase):
         schema=load_schema(Path(__file__).resolve().parents[1]/'configs/schemas/biored.yaml')
         c,_,_,counts=prepare_document(apply_separator(parse_pubtator(text),' ')[0],schema,'synthetic','train')
         self.assertEqual(c,[]);self.assertEqual(counts['out_of_scope_pairs'],1)
+
+    def test_composite_alias_cannot_identify_a_target_against_third_entity(self):
+        text='syn|t|Drug disease\nsyn|a|Text.\nsyn\t0\t4\tDrug\tChemicalEntity\tX,Y\nsyn\t5\t12\tdisease\tDiseaseOrPhenotypicFeature\tD\n'
+        schema=load_schema(Path(__file__).resolve().parents[1]/'configs/schemas/biored.yaml')
+        c,_,excluded,counts=prepare_document(apply_separator(parse_pubtator(text),' ')[0],schema,'synthetic','train')
+        self.assertEqual(c,[]);self.assertEqual(counts['ambiguous_mention_entities'],2)
+        self.assertEqual(sum(x['reason']=='ambiguous_target_mention_signature' for x in excluded),3)

@@ -23,7 +23,18 @@ def validate(root,build,repo,resources):
     for n in NATIVES:
         refit=fit_local([{'key':r['key'],'split':'train','proposals':r['semantic_facets']} for r in records if r['native']==n],defs,n)
         assert identity(refit)==identity(frozen_local[n])
-    candidates={c['candidate_id']:c for c in json_rows(task/'candidates.PRIVATE.jsonl')};maps=json.loads((task/'entity_mappings.PRIVATE.json').read_text())['labels']
+    candidates={c['candidate_id']:c for c in json_rows(task/'candidates.PRIVATE.jsonl')}
+    # Independent audit: identical model-visible target spans must never refer to different concepts.
+    signature_owners=collections.defaultdict(set)
+    for m in json_rows(task/'mentions.PRIVATE.jsonl'):
+        if m['concept_id']:signature_owners[(m['dataset'],m['document_id'],m['concept_id'])].add((m['char_start'],m['char_end']))
+    inverse=collections.defaultdict(set)
+    for (dataset,doc,cid),spans in signature_owners.items():inverse[(dataset,doc,tuple(sorted(spans)))].add(cid)
+    for c in candidates.values():
+        for side in ('a','b'):
+            signature=tuple(sorted({(m['start'],m['end']) for m in c['mentions_'+side]}))
+            assert len(inverse[(c['dataset'],c['document_id'],signature)])==1
+    maps=json.loads((task/'entity_mappings.PRIVATE.json').read_text())['labels']
     es={l['level_id']:l['categories'] for l in schema['levels']};ps={l['level_id']:l['categories'] for l in schema['predicate_levels']}
     train={};seen=collections.defaultdict(set);request_count=0;split_counts=collections.Counter()
     for path in sorted((task/'requests').glob('*.jsonl.gz')):

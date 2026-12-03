@@ -19,6 +19,7 @@ PREDICATE_DEFINITIONS={
  'Conversion':'Conversion of one chemical entity into another; this task preserves the undirected BioRED label.'}
 
 def cpu_only(output):
+    if not __debug__:raise RuntimeError('Validation requires Python assertions enabled')
     if not os.environ.get('SLURM_JOB_ID') or 'login' in os.uname().nodename:raise RuntimeError('CPU allocation required')
     if not output.is_absolute():raise ValueError('External absolute output root required')
     repo=Path(__file__).resolve().parents[2]
@@ -81,8 +82,17 @@ def prepare_document(document, schema, dataset, split):
     for m in built['entities']:
         if m['concept_id']:types[m['concept_id']].add(m['entity_type'])
     n=sum(len(ts)==1 for ts in types.values());counts={'all_distinct_usable_pairs':n*(n-1)//2,'annotation_scope_pairs':len(built['candidates'])}
+    signatures=collections.defaultdict(set)
+    for concept,observed_types in types.items():
+        if len(observed_types)==1:
+            signature=tuple(sorted({(m['char_start'],m['char_end']) for m in built['entities'] if m['concept_id']==concept}))
+            signatures[signature].add(concept)
+    ambiguous={concept for group in signatures.values() if len(group)>1 for concept in group}
+    counts['ambiguous_mention_entities']=len(ambiguous)
     candidates=[];excluded=list(built['exclusions'])
     for c in built['candidates']:
+        if c['argument_1_id'] in ambiguous or c['argument_2_id'] in ambiguous:
+            excluded.append({'document_id':document['document_id'],'reason':'ambiguous_target_mention_signature','candidate_id':c['candidate_id']});continue
         ms=[[mentions[m] for m in c['mention_ids_'+str(s)]] for s in (1,2)]
         spans=[[(m['char_start'],m['char_end']) for m in group] for group in ms]
         try:a,b,swap=ordered_spans(document['text'],*spans);marked=mark_source(document['text'],a,b)
@@ -159,8 +169,8 @@ def prepare(args):
                     'unseen_training_categories':len({mapped[k] for k in keys}-{mapped[k] for k in train_keys}),
                     'mapped_categories_outside_vocabulary':count['mapped_category_outside_frozen_vocabulary'],'mapping_missing_or_ambiguous':count['missing_or_ambiguous_mapping'],
                     'status_counts':dict(count),'permitted_label_violations':0})
-    population_id='joint_population_v1__'+identity({'source_files':[{k:s[k] for k in ('dataset','split','sha256')} for s in sources['files']],
-      'policy':'eight_annotation_pairs;all_native_positive_labels;distinct_span_signatures;full_document;source_offset_order',
+    population_id='joint_population_v2__'+identity({'source_files':[{k:s[k] for k in ('dataset','split','sha256')} for s in sources['files']],
+      'policy':'eight_annotation_pairs;all_native_positive_labels;unique_document_entity_span_signatures;full_document;source_offset_order',
       'candidates':[c['candidate_id'] for c in all_candidates]})
     def jsonl(path,rows):
         with path.open('x') as f:
@@ -171,7 +181,7 @@ def prepare(args):
     totals=collections.defaultdict(collections.Counter)
     for r in counts:totals[r['dataset']+'/'+r['split']].update({k:v for k,v in r.items() if isinstance(v,int)})
     manifest={'interface_version':VERSION,'population_id':population_id,'schema_id':frozen['schema_id'],'dataset_releases':sources['releases'],'source_files':sources['files'],
-      'selection_policy':'Only eight guideline relation-pair types; out-of-scope is not negative. Distinct normalised entities with distinguishable mention sets. Multiple native annotated positive labels retained as a set.',
+      'selection_policy_version':'annotation_scope_unique_target_v2','selection_policy':'Only eight guideline relation-pair types; out-of-scope is not negative. Distinct normalised entities whose complete mention signature uniquely identifies one usable concept in the document. Multiple native annotated positive labels retained as a set.',
       'selection_information':'Eligibility conveys a type-pair prior, although no explicit gold type is shown; CellLine and OrganismTaxon typing is not evaluated by this population.',
       'context_policy':'Full title + release separator + abstract; no truncation. Fixed identical source across every E/P and learning setting.',
       'native_aliases':{'Organism':'OrganismTaxon'},'ordering_policy':'Lexicographic complete source-offset signatures; independent of type and normalised ID.',

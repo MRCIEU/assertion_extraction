@@ -20,7 +20,7 @@ Stage 4A 负责最终实体 schema、主谓词层级、候选总体、BioRED/BC8
 
 Manifest 含 `population_id`, `dataset_releases`, `source_files` SHA、`selection_policy`, `context_policy`, `ordering_policy`, `counts`, `exclusion_counts`, `split_overlap_validation`, `files`、`validation_status`。发布版本原生别名（例如 Organism → OrganismTaxon）须在 manifest 明确记录，原始文件保持不变。每个候选含 `candidate_id`, `dataset`, `split`, `document_id`, `entity_a_id`, `entity_b_id`, `native_a`, `native_b`, `mentions_a`, `mentions_b`, `source_text`, `source_sha256`, `gold_fine_relations`。mention 使用原始字符半开区间 `start,end` 及内部 mention identity；offset 相对于完整 title+separator+abstract。
 
-主总体只含注释范围内可判定的不同实体无序对。范围外 pair 单独计数，不充当 negative。同一总体用于全部 E×P。A/B 按完整 mention offset 集合的字典序决定，与类型/ID/谓词无关；两个集合相同则记录不可区分并排除。上下文固定完整标题摘要，不按 schema 或 gold 截断。保留复合标识分解后的内部概念对应；重复 span 去重，多重和交叉 overlap 用交错无类型边界表示。源文本若冲突保留标记语法则拒绝准备并报告。
+主总体只含注释范围内可判定的不同实体无序对。范围外 pair 单独计数，不充当 negative。同一总体用于全部 E×P。A/B 按完整 mention offset 集合的字典序决定，与类型/ID/谓词无关；若任一目标的完整 mention offset 集合被文档内另一个可用概念共享，则记录目标不可区分并排除该候选；不仅排除两个目标彼此同 spans 的情形。上下文固定完整标题摘要，不按 schema 或 gold 截断。保留复合标识分解后的内部概念对应；重复 span 去重，多重和交叉 overlap 用交错无类型边界表示。源文本若冲突保留标记语法则拒绝准备并报告。
 
 ## 3. requests/<dataset>.<split>.jsonl
 
@@ -63,3 +63,5 @@ Manifest 含 `population_id`, `dataset_releases`, `source_files` SHA、`selectio
 `python -m schema_study.joint_schema_build` 构造训练参照候选，`scripts/prepare_joint_task.py freeze|prepare` 发布冻结 schema 与数据，`scripts/evaluate_joint_task.py` 在固定条件下做 CPU 评价。通用模块 `closed_entity_schema`, `joint_contract`, `joint_preparation`, `joint_evaluation`, `joint_reporting` 不加载神经模型。`joint_contract.prediction_record` 校验 rendered prompt/reference 对应并绑定执行身份；4B/4C 提供实际 tokenizer/模型/adapter/decoding/resource 字段。4D 读取 task manifest、逐条件字符长度和实际样例数，再使用 4B tokenizer 做精确工作量计算。所有真实文件位置通过外部 manifest 传递，不能把本文的文件名当作完成状态。
 
 `joint_validation.validate` 在 CPU 分配中逐条核对完整上下文、词表、gold 映射、prompt hash、SFT prefix、所有 E×P 总体与原始资源 SHA，并重新构造训练 local certificates 以验证确定性。`real_data_validation.json` 是真实产物校验结果；synthetic 测试结果不能替代它。执行消费者还需检查自己的分配、批准和预算合同。
+
+提示词 `joint-canonical/1.1.0` 将所有类别共用的 frozen-singleton/residual 选择指令完整保留在 system 一次，类别列表仅移除该逐字重复后缀；没有删除类别、定义主体或 source。该版本替换本轮尚未执行模型的初始提示词。模型可见内容变化必须采用新 prompt hash，不得复用初始版本预测。
