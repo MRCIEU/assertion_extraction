@@ -751,9 +751,20 @@ def fit(
     stop_after: int | None = None,
     step_observer=None,
     loss_function=None,
+    checkpoint_sink=None,
+    checkpoint_interval_steps=None,
 ) -> dict:
     """Optimise adapter parameters. `steps` is the optimiser-step horizon of this segment."""
     configuration = dict(configuration or production_configuration())
+    if output_dir is not None:
+        output_dir.mkdir(parents=True, exist_ok=True)
+    publish_checkpoint = checkpoint_sink or save_checkpoint
+    last_published_path = None
+    last_published_step = None
+    if configuration.get("checkpoint_selection_policy") == "final" and score_fn is not None:
+        raise ValueError("Final-checkpoint policy forbids metric-based selection")
+    if checkpoint_interval_steps is not None and (type(checkpoint_interval_steps) is not int or checkpoint_interval_steps <= 0):
+        raise ValueError("Checkpoint step interval must be positive")
     total = int(total_steps or steps)
     configuration["total_steps"] = total
     micro = int(configuration.get("micro_batch_size", 1))
@@ -788,7 +799,7 @@ def fit(
     device, placement_record = _apply_device_policy(model, configuration)
     model = placement_record["model"]
     trainable = [parameter for parameter in model.parameters() if parameter.requires_grad]
-    optimizer = torch.optim.AdamW(trainable, lr=float(configuration["learning_rate"]))
+    optimizer = torch.optim.AdamW(trainable, lr=float(configuration["learning_rate"]), **configuration.get("optimizer_kwargs", {}))
     if resume is not None:
         _load_optimizer_state(model, optimizer, resume["optimizer"])
     losses = []
@@ -892,17 +903,19 @@ def fit(
             if publish_heartbeat and output_dir is not None:
                 _write_progress(output_dir, step, total, learning_rate, losses[-20:], time.time() - last_heartbeat)
                 last_heartbeat = time.time()
-            publish_checkpoint = _agree(output_dir is not None and step > 1 and time.time() - last_checkpoint >= 1200, device, source_rank=0)
-            if publish_checkpoint and output_dir is not None:
+            checkpoint_due = _agree(output_dir is not None and step > 1 and (time.time() - last_checkpoint >= 1200 or (checkpoint_interval_steps is not None and step % checkpoint_interval_steps == 0)), device, source_rank=0)
+            if checkpoint_due and output_dir is not None and step < steps:
                 package = _package(model, optimizer, step, position, configuration, fingerprints or {}, None if not best else {key: value for key, value in best.items() if key != "adapter"})
                 if best and best.get("adapter"):
                     package["best_adapter"] = best["adapter"]
-                save_checkpoint(output_dir, package)
+                last_published_path = publish_checkpoint(output_dir, package)
+                last_published_step = step
                 last_checkpoint = time.time()
             if step == 1 and output_dir is not None and not configuration.get("skip_preflight_checkpoint"):
                 technical = _package(model, optimizer, step, position, configuration, fingerprints or {}, None)
-                save_checkpoint(output_dir, technical)
-                reloaded = torch.load(output_dir / "adapter_checkpoint.pt", map_location="cpu", weights_only=False)
+                last_published_path = publish_checkpoint(output_dir, technical)
+                last_published_step = step
+                reloaded = torch.load(last_published_path, map_location="cpu", weights_only=False)
                 if reloaded.get("full_base_weights_saved") is not False or not reloaded.get("adapter"):
                     raise RuntimeError("The first checkpoint is not an adapter checkpoint.")
                 if any(not torch.isfinite(tensor).all() for tensor in reloaded["adapter"].values()):
@@ -925,7 +938,8 @@ def fit(
                 package = _package(model, optimizer, step, position, configuration, fingerprints or {}, None if not best else {key: value for key, value in best.items() if key != "adapter"})
                 if best and best.get("adapter"):
                     package["best_adapter"] = best["adapter"]
-                save_checkpoint(output_dir, package)
+                last_published_path = publish_checkpoint(output_dir, package)
+                last_published_step = step
             if run_development and _development_open(step):
                 model.eval()
                 _apply_development(step)
@@ -946,6 +960,8 @@ def fit(
     selection_recorded = bool(best and "development_micro_f1" in best) and (score_fn is None or final_done or step < total)
     if score_fn is not None and step >= total and not final_done:
         selection_recorded = False
+    if configuration.get("checkpoint_selection_policy") == "final":
+        selection_recorded = step >= total
     status = training_status(step, total, selection_recorded)
     public_best = None if not best else {key: value for key, value in best.items() if key != "adapter"}
     package = _package(model, optimizer, step, position, configuration, fingerprints or {}, public_best)
@@ -955,7 +971,8 @@ def fit(
     if best and best.get("adapter"):
         package["best_adapter"] = best["adapter"]
     if output_dir is not None:
-        save_checkpoint(output_dir, package)
+        if last_published_step != step:
+            last_published_path = publish_checkpoint(output_dir, package)
         if best and best.get("adapter"):
             save_checkpoint(output_dir / "best", {**package, "adapter": best["adapter"], "role": "best"})
             export_peft_adapter(output_dir / "best_adapter", best["adapter"], configuration)
@@ -973,7 +990,7 @@ def fit(
             "technical_preflight": step >= 1,
             "useful_computation_started": started,
             "selection_recorded": selection_recorded,
-            "checkpoint_validated": (output_dir / "adapter_checkpoint.pt").is_file(),
+            "checkpoint_validated": last_published_path is not None and Path(last_published_path).is_file(),
             "monitoring_guarantees_completion": False,
             "steps": step,
             "total_steps": total,
