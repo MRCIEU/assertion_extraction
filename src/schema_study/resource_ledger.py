@@ -92,6 +92,8 @@ class ResourceLedger:
         return data
 
     def _validate_data(self, data):
+        require(self.approval.get("workload_scope") != "cuda_diagnostic" or data.get("version") == "resource-ledger-v2.1",
+                "Diagnostic requires explicit v2.1 migration")
         require(data.get('locking_protocol') == PROTOCOL, 'Wrong ledger locking protocol')
         require(data.get('project_id') == self.approval['project_id'], 'Wrong project')
         require(isinstance(data.get('entries'),dict) and isinstance(data.get('events'),list)
@@ -101,7 +103,7 @@ class ResourceLedger:
             require(data.get('budget_id') == self.approval['budget_id'], 'Wrong project budget')
         else:
             from schema_study.resource_phases import bundle, validate_project
-            require(data.get('version') == 'resource-ledger-v2.1', 'Unknown ledger version')
+            require(data.get('version') == 'resource-ledger-v2.1', 'Unknown ledger version; explicit migration required')
             validate_project(data['project_approval'],self.approval)
             require(digest(self.approval) in data['phases'], 'Approval phase is not registered')
             require(set(data['entry_phases']) == set(data['entries']), 'Missing historical phase binding')
@@ -225,6 +227,7 @@ class ResourceLedger:
         data["events"].append({"at": utc_now(), "kind": kind, **values})
 
     def initialize(self, *, now=None):
+        require(self.approval.get("workload_scope") != "cuda_diagnostic", "Diagnostic cannot initialise a competing ledger")
         validate_approval(self.approval, now=now)
         with self._locked():
             require(not self.path.exists() and not any(self._marker(x).exists() for x in ("snapshot.json","intent.json","committed.json")), "Ledger already exists or migration evidence remains; never reset project usage")

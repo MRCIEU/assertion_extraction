@@ -49,28 +49,16 @@ def main():
         observation.stage("runtime_claim")
         # Claim never releases budget on exception; terminal sacct owns settlement.
         with bindings.claim_existing_reservation(digest(args.manifest),job_id):
+            observation.stage("device_and_allocation_validation")
+            bindings.validate_environment()
+            if plan["resources"]["gpus"]:
+                from schema_study.cuda_probe import device_gate
+                device_gate(bindings,job,dict(os.environ),output)
+            else:
+                bindings.validate_allocation(job,dict(os.environ),[])
             observation.stage("asset_verification")
             bindings.validate_assets()
             observation.stage("assets_verified", checkpoint_verification_seconds=getattr(bindings,"checkpoint_verification_seconds",None))
-            for key in ("HF_HUB_OFFLINE","TRANSFORMERS_OFFLINE","HF_HUB_DISABLE_IMPLICIT_TOKEN"):
-                require(os.environ.get(key) == "1", "Offline environment required")
-            observation.stage("device_and_allocation_validation")
-            devices = []
-            diagnostics = {}
-            if plan["resources"]["gpus"]:
-                import torch
-                for index in range(torch.cuda.device_count()):
-                    prop = torch.cuda.get_device_properties(index)
-                    devices.append({"name":prop.name,"memory_mib":prop.total_memory//(1024**2),"bf16_supported":prop.major>=8 and torch.cuda.is_bf16_supported(),"compute_capability":[prop.major,prop.minor]})
-                diagnostics={"torch_version":torch.__version__,"cuda_runtime":torch.version.cuda,"cuda_available":torch.cuda.is_available()}
-                try:
-                    nvidia=subprocess.run(['nvidia-smi','--query-gpu=index,uuid,driver_version,memory.total','--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=5)
-                    diagnostics['physical_device_inventory']=nvidia.stdout
-                    diagnostics['inventory_returncode']=nvidia.returncode
-                except (OSError,subprocess.TimeoutExpired):
-                    diagnostics['physical_device_inventory']=None
-            (output/"allocation.PRIVATE.json").write_text(json.dumps({"job":job,"visible_devices":devices,"diagnostics":diagnostics},indent=2))
-            bindings.validate_allocation(job,dict(os.environ),devices)
             observation.stage("exact_task_validation")
             rows = bindings.prepare_task()
             if plan["mode"] == "cpu_prepare":

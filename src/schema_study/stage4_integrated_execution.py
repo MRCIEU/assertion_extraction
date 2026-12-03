@@ -85,14 +85,17 @@ class IntegratedBinding:
                 self.claimed = False
                 # Never release a reservation on failure or infer terminal sacct from process exit.
 
-    def validate_assets(self):
-        require(self.claimed, 'Reservation must be claimed before asset checks')
+    def validate_environment(self):
+        require(self.claimed, 'Reservation must be claimed before environment checks')
         require(os.environ.get('PYTHONNOUSERSITE') == '1', 'User site must be disabled')
         require(Path(sys.executable).absolute() == Path(self.plan['python']).absolute(), 'Interpreter changed')
         for key in ('HF_HUB_OFFLINE','TRANSFORMERS_OFFLINE','HF_HUB_DISABLE_IMPLICIT_TOKEN'):
             require(os.environ.get(key) == '1', 'Offline environment required')
         for name, version in self.refs['environment']['versions'].items():
             require(importlib.metadata.version(name) == version, 'Environment version changed')
+    def validate_assets(self):
+        require(self.claimed and self.allocation_validated, 'Device gate must pass before checkpoint verification')
+        self.validate_environment()
         from schema_study.prepared_qwen import load_tokenizer, verified_identity, validate_configuration
         validate_configuration(self.refs['model'])
         require(self.refs['model']['seed'] == 13, 'Only seed 13 is accepted')
@@ -106,7 +109,7 @@ class IntegratedBinding:
         self.assets_validated = True
 
     def validate_allocation(self, job, env, devices):
-        require(self.claimed and self.assets_validated, 'Assets and reservation required')
+        require(self.claimed, 'Reservation required before device validation')
         allocation_check(self.plan, job, env, devices)
         self.allocation_validated = True
 
@@ -211,6 +214,9 @@ class IntegratedBinding:
 
 def integrate(plan, refs):
     """Return a binding with closed load gates; no weights, CUDA or downloads here."""
+    if plan["mode"] == "cuda_diagnostic":
+        from schema_study.cuda_diagnostic import DiagnosticBinding
+        return DiagnosticBinding(plan, refs)
     return IntegratedBinding(plan, refs)
 
 

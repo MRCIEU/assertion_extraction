@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 
-MODES = {"cpu_prepare", "inference_smoke", "inference", "lora_smoke", "lora"}
+MODES = {"cpu_prepare", "inference_smoke", "inference", "lora_smoke", "lora", "cuda_diagnostic"}
 REFS = ("task", "model", "tokenizer", "environment", "approval")
 
 
@@ -69,9 +69,14 @@ def manifest_check(plan: dict, *, execute=False):
     limits = plan["limits"]
     for key in ("max_requests", "max_examples", "max_steps", "max_sequence_tokens", "max_new_tokens", "max_total_input_tokens", "max_total_output_tokens", "micro_batch_size"):
         require(type(limits.get(key)) is int and limits[key] >= 0, "Missing or invalid workload bound: " + key)
-    if not cpu:
+    if not cpu and plan["mode"] != "cuda_diagnostic":
         require(limits["max_sequence_tokens"] > 0 and limits["max_total_input_tokens"] > 0, "Token limits required")
         require(limits["micro_batch_size"] > 0, "Micro-batch required")
+    if plan["mode"] == "cuda_diagnostic":
+        require(all(v==0 for v in limits.values()), "Diagnostic scientific counters must be zero")
+        require(resource["walltime_seconds"]<=120 and resource["cpus"]==4 and resource["memory_mib"]==32768,
+                "Diagnostic resource ceiling changed")
+        require(resource["gres"]=="gpu:rtx_3090:1", "Diagnostic GPU type changed")
     if plan["mode"].startswith("inference"):
         require(limits["max_requests"] > 0 and limits["max_new_tokens"] > 0, "Inference bounds required")
         builds = limits.get("prefix_build_requests", 0)
@@ -108,7 +113,7 @@ def memory_mib(value: str) -> int:
     return math.ceil(float(match[1]) * {"": 1, "K": 1/1024, "M": 1, "G": 1024, "T": 1024**2}[match[2]])
 
 
-def allocation_check(plan: dict, job: dict, env: dict, devices: list[dict]):
+def scheduler_allocation_check(plan: dict, job: dict, env: dict):
     """Check scheduler allocation and CUDA-visible devices, not node inventory."""
     r = plan["resources"]
     require(re.fullmatch(r"[0-9]+", env.get("SLURM_JOB_ID", "")), "Slurm batch job required")
@@ -122,13 +127,35 @@ def allocation_check(plan: dict, job: dict, env: dict, devices: list[dict]):
     tres = dict(item.split("=", 1) for item in job.get("AllocTRES", "").split(",") if "=" in item)
     require(memory_mib(tres.get("mem", "")) <= r["memory_mib"], "Allocation exceeds host memory bound")
     require(int(tres.get("gres/gpu", "0")) == r["gpus"], "Allocated GPU count mismatch")
+    if r["gpus"]:
+        expected_type = r["gres"].split(":")[1]
+        typed = {k[len("gres/gpu:"):]:v for k,v in tres.items() if k.startswith("gres/gpu:")}
+        per_node = job.get("TresPerNode", "")
+        gpu_nodes = [x for x in per_node.split(",") if x.startswith("gres/gpu")]
+        # BP1 reports the generic allocated count and typed request separately.
+        # If both representations exist they must agree; actual CUDA identity below
+        # is mandatory, so a requested type is never treated as hardware proof.
+        if typed:
+            require(typed == {expected_type:"1"}, "Conflicting typed allocated GPU evidence")
+        if gpu_nodes:
+            require(gpu_nodes == ["gres/gpu:"+expected_type+":1"], "Requested typed GPU differs")
+        require(bool(typed) or bool(gpu_nodes), "Typed GPU allocation evidence missing")
+    return r
+
+
+def allocation_check(plan: dict, job: dict, env: dict, devices: list[dict]):
+    """Both scheduler evidence and actual CUDA identity are mandatory for models."""
+    r=scheduler_allocation_check(plan,job,env)
     require(len(devices) == r["gpus"], "CUDA-visible GPU count mismatch")
     if r["gpus"]:
-        require(env.get("CUDA_VISIBLE_DEVICES") not in {None, "", "-1", "NoDevFiles"}, "CUDA visibility must be explicit")
-        require(int(tres.get("gres/gpu:" + r["gres"].split(":")[1], "0")) == 1, "Typed GPU allocation missing")
+        require(env.get("CUDA_VISIBLE_DEVICES") not in {None,"","-1","NoDevFiles"}, "CUDA visibility must be explicit")
     for device in devices:
         require(re.search(r["gpu_name_pattern"], device["name"], re.IGNORECASE), "GPU model mismatch")
         require(device["memory_mib"] >= r["min_gpu_memory_mib"], "Insufficient GPU memory")
+        capability = device.get("compute_capability")
+        require(isinstance(capability,(list,tuple)) and len(capability)==2
+                and all(type(x) is int and x>=0 for x in capability)
+                and capability[0]>=8, "Native BF16 compute capability required")
         require(device["bf16_supported"] is True, "Native BF16 support required")
 
 
@@ -162,7 +189,7 @@ def sbatch_argv(plan: dict, repository: Path, manifest: Path, log_dir: Path):
     r = plan["resources"]
     require(all(p.is_absolute() for p in (repository, manifest, log_dir)), "Absolute paths required")
     require(repository.resolve() not in log_dir.resolve().parents and repository.resolve() != log_dir.resolve(), "Logs must be outside Git")
-    args = ["sbatch", "--test-only", "--nodes=1", "--ntasks=1", "--no-requeue", "--export=NIL", "--signal=B:USR1@60", "--account="+r["account"], "--partition="+r["partition"], "--qos="+r["qos"], "--cpus-per-task="+str(r["cpus"]), "--mem="+str(r["memory_mib"])+"M", "--time="+str(r["walltime_seconds"]//60), "--chdir="+str(repository), "--output="+str(log_dir/"%x-%j.out"), "--error="+str(log_dir/"%x-%j.err")]
+    args = ["sbatch", "--test-only", "--nodes=1", "--ntasks=1", "--no-requeue", "--export=NIL", ("--signal=B:USR1@10" if plan["mode"]=="cuda_diagnostic" else "--signal=B:USR1@60"), "--account="+r["account"], "--partition="+r["partition"], "--qos="+r["qos"], "--cpus-per-task="+str(r["cpus"]), "--mem="+str(r["memory_mib"])+"M", "--time="+str(r["walltime_seconds"]//60), "--chdir="+str(repository), "--output="+str(log_dir/"%x-%j.out"), "--error="+str(log_dir/"%x-%j.err")]
     if r["gpus"]:
         args.append("--gres="+r["gres"])
     return args + [str(repository/"scripts/slurm"/("bp1_"+plan["mode"]+".sbatch")), str(manifest), plan["python"]]

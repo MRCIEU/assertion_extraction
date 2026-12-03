@@ -35,3 +35,6 @@ Stage 4D 的独立资源规划接口见 [统一资源审批、预算和记账](r
 - [Stage 4S 有界功能 smoke 与授权门槛](stage4s_functional_smoke.zh.md)
 
 - [Stage 5I 续接：多阶段资源连续性与最终整合](resource_phase_continuity.zh.md)
+- [Stage 4S CUDA 环境与启动器修正](stage4s_cuda_correction.zh.md)
+
+- [Stage 5I 最终 CUDA 集成与 v2.1 诊断合同](final_cuda_integration.zh.md)

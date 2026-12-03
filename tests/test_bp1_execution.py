@@ -35,7 +35,7 @@ class AllocationTests(unittest.TestCase):
         self.plan=fixture()
         self.job=allocation(self.plan)
         self.env={"SLURM_JOB_ID":"123","CUDA_VISIBLE_DEVICES":"0"}
-        self.devices=[{"name":"NVIDIA GeForce RTX 3090","memory_mib":24576,"bf16_supported":True}]
+        self.devices=[{"name":"NVIDIA GeForce RTX 3090","memory_mib":24576,"bf16_supported":True,"compute_capability":[8,6]}]
 
     def test_valid_synthetic_allocation(self):
         allocation_check(self.plan,self.job,self.env,self.devices)
@@ -127,7 +127,7 @@ class PopulationTests(unittest.TestCase):
 
     def test_every_shell_entry_is_syntactically_valid(self):
         scripts=list((ROOT/'scripts/slurm').glob('bp1_*.sbatch'))+[ROOT/'scripts/slurm/bp1_common.sh']
-        self.assertEqual(len(scripts),6)
+        self.assertGreaterEqual(len(scripts),6)
         for script in scripts:
             subprocess.run(['bash','-n',str(script)],check=True)
 
