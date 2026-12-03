@@ -1,0 +1,486 @@
+{
+  "synthetic": true,
+  "task": {
+    "version": "resource-task-v1",
+    "frozen": true,
+    "identity_scope": {
+      "tokenizer": "synthetic-tokenizer",
+      "prompt": "synthetic-prompt",
+      "entity_schema": "synthetic-entity_schema",
+      "predicate_schema": "synthetic-predicate_schema"
+    },
+    "conditions": [
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E0",
+        "predicate": "P0",
+        "setting": "zero_shot"
+      },
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E1",
+        "predicate": "P0",
+        "setting": "zero_shot"
+      },
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E0",
+        "predicate": "P0",
+        "setting": "sft_eval"
+      },
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E1",
+        "predicate": "P0",
+        "setting": "sft_eval"
+      },
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E0",
+        "predicate": "P0",
+        "setting": "sft_train"
+      },
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E1",
+        "predicate": "P0",
+        "setting": "sft_train"
+      }
+    ],
+    "units": [
+      {
+        "unit_id": "unit-0",
+        "kind": "inference",
+        "identity": {
+          "model": "synthetic-model",
+          "adapter": "none",
+          "tokenizer": "synthetic-tokenizer",
+          "environment": "synthetic-environment",
+          "backend": "synthetic-backend",
+          "dataset_version": "synthetic-dataset_version",
+          "entity_schema": "synthetic-entity_schema",
+          "predicate_schema": "synthetic-predicate_schema",
+          "prompt": "synthetic-prompt",
+          "decoding": "synthetic-decoding",
+          "repository_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "seed": 13
+        },
+        "training_steps": 0,
+        "checkpoint_boundary": false,
+        "items": [
+          {
+            "item_id": "item-0",
+            "condition": {
+              "dataset": "synthetic",
+              "split": "dev",
+              "entity": "E0",
+              "predicate": "P0",
+              "setting": "zero_shot"
+            }
+          }
+        ]
+      },
+      {
+        "unit_id": "unit-1",
+        "kind": "inference",
+        "identity": {
+          "model": "synthetic-model",
+          "adapter": "none",
+          "tokenizer": "synthetic-tokenizer",
+          "environment": "synthetic-environment",
+          "backend": "synthetic-backend",
+          "dataset_version": "synthetic-dataset_version",
+          "entity_schema": "synthetic-entity_schema",
+          "predicate_schema": "synthetic-predicate_schema",
+          "prompt": "synthetic-prompt",
+          "decoding": "synthetic-decoding",
+          "repository_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "seed": 13
+        },
+        "training_steps": 0,
+        "checkpoint_boundary": false,
+        "items": [
+          {
+            "item_id": "item-1",
+            "condition": {
+              "dataset": "synthetic",
+              "split": "dev",
+              "entity": "E1",
+              "predicate": "P0",
+              "setting": "zero_shot"
+            }
+          }
+        ]
+      },
+      {
+        "unit_id": "unit-2",
+        "kind": "inference",
+        "identity": {
+          "model": "synthetic-model",
+          "adapter": "synthetic-sft",
+          "tokenizer": "synthetic-tokenizer",
+          "environment": "synthetic-environment",
+          "backend": "synthetic-backend",
+          "dataset_version": "synthetic-dataset_version",
+          "entity_schema": "synthetic-entity_schema",
+          "predicate_schema": "synthetic-predicate_schema",
+          "prompt": "synthetic-prompt",
+          "decoding": "synthetic-decoding",
+          "repository_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "seed": 13
+        },
+        "training_steps": 0,
+        "checkpoint_boundary": false,
+        "items": [
+          {
+            "item_id": "item-2",
+            "condition": {
+              "dataset": "synthetic",
+              "split": "dev",
+              "entity": "E0",
+              "predicate": "P0",
+              "setting": "sft_eval"
+            }
+          }
+        ]
+      },
+      {
+        "unit_id": "unit-3",
+        "kind": "inference",
+        "identity": {
+          "model": "synthetic-model",
+          "adapter": "synthetic-sft",
+          "tokenizer": "synthetic-tokenizer",
+          "environment": "synthetic-environment",
+          "backend": "synthetic-backend",
+          "dataset_version": "synthetic-dataset_version",
+          "entity_schema": "synthetic-entity_schema",
+          "predicate_schema": "synthetic-predicate_schema",
+          "prompt": "synthetic-prompt",
+          "decoding": "synthetic-decoding",
+          "repository_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "seed": 13
+        },
+        "training_steps": 0,
+        "checkpoint_boundary": false,
+        "items": [
+          {
+            "item_id": "item-3",
+            "condition": {
+              "dataset": "synthetic",
+              "split": "dev",
+              "entity": "E1",
+              "predicate": "P0",
+              "setting": "sft_eval"
+            }
+          }
+        ]
+      },
+      {
+        "unit_id": "unit-4",
+        "kind": "training",
+        "identity": {
+          "model": "synthetic-model",
+          "adapter": "synthetic-sft",
+          "tokenizer": "synthetic-tokenizer",
+          "environment": "synthetic-environment",
+          "backend": "synthetic-backend",
+          "dataset_version": "synthetic-dataset_version",
+          "entity_schema": "synthetic-entity_schema",
+          "predicate_schema": "synthetic-predicate_schema",
+          "prompt": "synthetic-prompt",
+          "decoding": "synthetic-decoding",
+          "repository_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "seed": 13
+        },
+        "training_steps": 1,
+        "checkpoint_boundary": true,
+        "items": [
+          {
+            "item_id": "item-4",
+            "condition": {
+              "dataset": "synthetic",
+              "split": "dev",
+              "entity": "E0",
+              "predicate": "P0",
+              "setting": "sft_train"
+            }
+          }
+        ]
+      },
+      {
+        "unit_id": "unit-5",
+        "kind": "training",
+        "identity": {
+          "model": "synthetic-model",
+          "adapter": "synthetic-sft",
+          "tokenizer": "synthetic-tokenizer",
+          "environment": "synthetic-environment",
+          "backend": "synthetic-backend",
+          "dataset_version": "synthetic-dataset_version",
+          "entity_schema": "synthetic-entity_schema",
+          "predicate_schema": "synthetic-predicate_schema",
+          "prompt": "synthetic-prompt",
+          "decoding": "synthetic-decoding",
+          "repository_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "seed": 13
+        },
+        "training_steps": 1,
+        "checkpoint_boundary": true,
+        "items": [
+          {
+            "item_id": "item-5",
+            "condition": {
+              "dataset": "synthetic",
+              "split": "dev",
+              "entity": "E1",
+              "predicate": "P0",
+              "setting": "sft_train"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tokens": {
+    "version": "resource-tokens-v1",
+    "measured": true,
+    "task_sha256": "d8ec7d541ba85f391425b5b4b4200ba0c210aa1c61f7cff8aa2e2dfa9f09ba8d",
+    "identity_scope": {
+      "tokenizer": "synthetic-tokenizer",
+      "prompt": "synthetic-prompt",
+      "entity_schema": "synthetic-entity_schema",
+      "predicate_schema": "synthetic-predicate_schema"
+    },
+    "items": [
+      {
+        "item_id": "item-0",
+        "input_tokens": 100,
+        "target_tokens": 0,
+        "schema_prefix_tokens": 40,
+        "output_tokens_max": 20,
+        "output_tokens_expected": 8,
+        "input_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "schema_prefix_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      {
+        "item_id": "item-1",
+        "input_tokens": 100,
+        "target_tokens": 0,
+        "schema_prefix_tokens": 40,
+        "output_tokens_max": 20,
+        "output_tokens_expected": 8,
+        "input_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "schema_prefix_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      {
+        "item_id": "item-2",
+        "input_tokens": 100,
+        "target_tokens": 0,
+        "schema_prefix_tokens": 40,
+        "output_tokens_max": 20,
+        "output_tokens_expected": 8,
+        "input_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "schema_prefix_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      {
+        "item_id": "item-3",
+        "input_tokens": 100,
+        "target_tokens": 0,
+        "schema_prefix_tokens": 40,
+        "output_tokens_max": 20,
+        "output_tokens_expected": 8,
+        "input_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "schema_prefix_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      {
+        "item_id": "item-4",
+        "input_tokens": 100,
+        "target_tokens": 10,
+        "schema_prefix_tokens": 40,
+        "output_tokens_max": 0,
+        "output_tokens_expected": 0,
+        "input_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "schema_prefix_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      {
+        "item_id": "item-5",
+        "input_tokens": 100,
+        "target_tokens": 10,
+        "schema_prefix_tokens": 40,
+        "output_tokens_max": 0,
+        "output_tokens_expected": 0,
+        "input_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "schema_prefix_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      }
+    ]
+  },
+  "approval": {
+    "version": "resource-approval-v1",
+    "approval_id": "synthetic-approval",
+    "project_id": "synthetic-project",
+    "budget_id": "synthetic-unified-budget",
+    "authority": "synthetic-test-only",
+    "statement": "Synthetic fixture, never production",
+    "validity_scope": "synthetic-only",
+    "state": "draft",
+    "valid_from": "2030-01-01T00:00:00+00:00",
+    "valid_until": "2030-01-02T00:00:00+00:00",
+    "max_concurrency": 1,
+    "max_gpus": 1,
+    "automatic_retry": false,
+    "automatic_requeue": false,
+    "ledger_path": "/SYNTHETIC_ONLY/shared-ledger.json",
+    "output_root": "/SYNTHETIC_ONLY/synthetic-outputs",
+    "total_gpu_seconds": 7200,
+    "max_walltime_seconds": 3600,
+    "limits": {
+      "requests": 10000,
+      "input_tokens": 10000,
+      "output_tokens": 10000,
+      "training_steps": 10000,
+      "training_examples": 10000,
+      "target_tokens": 10000,
+      "max_input_tokens_per_request": 1024,
+      "max_output_tokens_per_request": 1024,
+      "max_sequence_tokens": 1024
+    },
+    "identities": [
+      {
+        "model": "synthetic-model",
+        "adapter": "none",
+        "tokenizer": "synthetic-tokenizer",
+        "environment": "synthetic-environment",
+        "backend": "synthetic-backend",
+        "dataset_version": "synthetic-dataset_version",
+        "entity_schema": "synthetic-entity_schema",
+        "predicate_schema": "synthetic-predicate_schema",
+        "prompt": "synthetic-prompt",
+        "decoding": "synthetic-decoding",
+        "repository_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "seed": 13
+      },
+      {
+        "model": "synthetic-model",
+        "adapter": "synthetic-sft",
+        "tokenizer": "synthetic-tokenizer",
+        "environment": "synthetic-environment",
+        "backend": "synthetic-backend",
+        "dataset_version": "synthetic-dataset_version",
+        "entity_schema": "synthetic-entity_schema",
+        "predicate_schema": "synthetic-predicate_schema",
+        "prompt": "synthetic-prompt",
+        "decoding": "synthetic-decoding",
+        "repository_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "seed": 13
+      }
+    ],
+    "conditions": [
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E0",
+        "predicate": "P0",
+        "setting": "zero_shot"
+      },
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E1",
+        "predicate": "P0",
+        "setting": "zero_shot"
+      },
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E0",
+        "predicate": "P0",
+        "setting": "sft_eval"
+      },
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E1",
+        "predicate": "P0",
+        "setting": "sft_eval"
+      },
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E0",
+        "predicate": "P0",
+        "setting": "sft_train"
+      },
+      {
+        "dataset": "synthetic",
+        "split": "dev",
+        "entity": "E1",
+        "predicate": "P0",
+        "setting": "sft_train"
+      }
+    ],
+    "matrix_sha256": "f1a64fbd8f5da02d5691030332f58440a60d1f94e6aa1fd2c77c2c259834d7b9",
+    "scheduler": {
+      "cluster": "synthetic-cluster",
+      "account": "synthetic-account",
+      "partition": "synthetic-partition",
+      "profile_sha256": "d5d549840adf088e465341cc98bf80911677e237e97e5459c7559892c2b5582c"
+    }
+  },
+  "profile": {
+    "verified": false,
+    "evidence_id": "synthetic-profile",
+    "cluster": "synthetic-cluster",
+    "account": "synthetic-account",
+    "partition": "synthetic-partition",
+    "ledger_path": "/SYNTHETIC_ONLY/shared-ledger.json",
+    "ledger_locking_verified": false,
+    "gpu_tres_key": "gres/gpu",
+    "comment_query_verified": false
+  },
+  "scenarios": [
+    {
+      "gpu_type": "synthetic-gpu",
+      "backend": "synthetic-backend",
+      "evidence_kind": "hypothetical",
+      "evidence_reference": "synthetic-not-a-benchmark",
+      "gpus": 1,
+      "batch_size": 1,
+      "load_seconds": 10,
+      "prefill_tokens_per_second": 100,
+      "decode_tokens_per_second": 10,
+      "training_tokens_per_second": 100,
+      "uncertainty_fraction": 0.2,
+      "contingency_fraction": 0.1,
+      "failed_allocation_seconds": 30
+    },
+    {
+      "gpu_type": "synthetic-gpu",
+      "backend": "synthetic-backend",
+      "evidence_kind": "hypothetical",
+      "evidence_reference": "synthetic-not-a-benchmark",
+      "gpus": 2,
+      "batch_size": 1,
+      "load_seconds": 10,
+      "prefill_tokens_per_second": 100,
+      "decode_tokens_per_second": 10,
+      "training_tokens_per_second": 100,
+      "uncertainty_fraction": 0.2,
+      "contingency_fraction": 0.1,
+      "failed_allocation_seconds": 30
+    }
+  ],
+  "missing_for_actual_approval": [
+    "Stage 4A frozen final matrix and atomic training schedule",
+    "Stage 4B exact tokenizer/chat-template counts and asset/environment fingerprints",
+    "Stage 4C verified GPU/backend/batch/length throughput and loading measurements",
+    "Shared filesystem locking and actual accounting roundtrip",
+    "Explicit project-wide budget approval"
+  ]
+}

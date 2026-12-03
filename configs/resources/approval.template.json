@@ -1,0 +1,40 @@
+{
+  "version": "resource-approval-v1",
+  "approval_id": "UNSET",
+  "project_id": "synthetic-project",
+  "budget_id": "synthetic-unified-budget",
+  "authority": "UNSET",
+  "statement": "尚未批准；示例数值不构成实际资源预算",
+  "validity_scope": "template_only",
+  "state": "draft",
+  "valid_from": "2030-01-01T00:00:00+00:00",
+  "valid_until": "2030-01-02T00:00:00+00:00",
+  "max_concurrency": 1,
+  "max_gpus": 1,
+  "automatic_retry": false,
+  "automatic_requeue": false,
+  "ledger_path": "/SYNTHETIC_ONLY/shared-ledger.json",
+  "output_root": "/SYNTHETIC_ONLY/synthetic-outputs",
+  "total_gpu_seconds": 0,
+  "max_walltime_seconds": 3600,
+  "limits": {
+    "requests": 10000,
+    "input_tokens": 10000,
+    "output_tokens": 10000,
+    "training_steps": 10000,
+    "training_examples": 10000,
+    "target_tokens": 10000,
+    "max_input_tokens_per_request": 1024,
+    "max_output_tokens_per_request": 1024,
+    "max_sequence_tokens": 1024
+  },
+  "identities": [],
+  "conditions": [],
+  "matrix_sha256": null,
+  "scheduler": {
+    "cluster": "synthetic-cluster",
+    "account": "synthetic-account",
+    "partition": "synthetic-partition",
+    "profile_sha256": "d5d549840adf088e465341cc98bf80911677e237e97e5459c7559892c2b5582c"
+  }
+}
