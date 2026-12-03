@@ -26,6 +26,12 @@ class SubpackageTests(ReadinessTests):
         with self.assertRaises(ResourceError):validate_authority(self.data,self.approval,grant,now=self.now)
 
 class EdgeAccountingTests(FormalClassificationWorkloadTests):
+    def test_profiling_forward_is_not_checkpoint_selection(self):
+        self.descriptors[0]['readiness_workload']='WP-F0C';self.descriptors[0]['items'][-1]['role']='readiness_inference'
+        u=self.compile()['workload']['units'][0]
+        self.assertEqual((u['requests'],u['readiness_inference_requests'],u['development_selection_requests']),(1,1,0))
+        self.descriptors[0].pop('readiness_workload')
+        with self.assertRaises(ResourceError):self.compile()
     def test_explicit_two_example_E0_backward_only_is_counted(self):
         self.descriptors[0].update(training_steps=0,readiness_edge_backward_only=True)
         for item in self.descriptors[0]['items']:item['condition'].update(entity='E0',predicate='P0')
@@ -65,5 +71,7 @@ class RestrictedCheckpointTests(unittest.TestCase):
         self.assertEqual(float(model.entity_head.weight.grad.abs().sum()),0)
         self.assertGreater(float(model.predicate_head.weight.grad.abs().sum()),0)
         for token in (1,4,5,6,7):self.assertGreater(float(base.embed.weight.grad[token].abs().sum()),0)
+        from schema_study.formal_encoder_v2 import label_targets
+        self.assertEqual(label_targets({'entity_a_type':'Entity','entity_b_type':'Entity','relations':['r1','r2']},['Entity'],['r1','r2'])[2],[1.,1.])
 
 if __name__=='__main__':unittest.main()
