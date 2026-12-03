@@ -23,8 +23,11 @@ def read_bound(ref):
     return json.loads(path.read_text())
 
 
-def profile_resources(profile, mode):
+def profile_resources(profile, mode, gpu_profile=None):
     """One approved project profile can bind distinct, exact smoke allocations."""
+    if 'compatible_resources_by_mode' in profile:
+        require(gpu_profile in profile['compatible_resources_by_mode'].get(mode,{}),'Compatible GPU profile absent')
+        return profile['compatible_resources_by_mode'][mode][gpu_profile]
     if 'resources_by_mode' in profile:
         require('resources' not in profile, 'Ambiguous scheduler resource profile')
         require(mode in profile['resources_by_mode'], 'Mode absent from approved resource profile')
@@ -59,7 +62,8 @@ class IntegratedBinding:
         for key in ('account','partition'):
             require(plan['resources'][key] == self.proposal['scheduler'][key], 'Scheduler scope mismatch')
         # Bind CPU, RAM, QOS and typed GRES to the verified profile, not arbitrary plan values.
-        require(plan['resources'] == profile_resources(self.profile, plan['mode']), 'Full scheduler profile differs')
+        require(plan['resources'] == profile_resources(self.profile, plan['mode'],plan.get('gpu_profile')), 'Full scheduler profile differs')
+        require(plan.get('gpu_profile')==self.proposal.get('gpu_profile'),'Selected GPU profile differs')
         expected_identity = {'model': identity(refs['model']),
             'tokenizer': identity(refs['tokenizer']['identity']), 'environment': identity(refs['environment']),
             'entity_schema': self.schema['schema_id'], 'predicate_schema': self.schema['predicate_source_sha256'],
@@ -91,11 +95,19 @@ class IntegratedBinding:
         require(Path(sys.executable).absolute() == Path(self.plan['python']).absolute(), 'Interpreter changed')
         for key in ('HF_HUB_OFFLINE','TRANSFORMERS_OFFLINE','HF_HUB_DISABLE_IMPLICIT_TOKEN'):
             require(os.environ.get(key) == '1', 'Offline environment required')
+        if 'scientific_identity' in self.refs['environment']:
+            if not hasattr(self,'scientific_environment_core'):
+                from schema_study.scientific_environment import verify_runtime
+                self.scientific_environment_core=verify_runtime(self.refs['environment'])
+            return
         for name, version in self.refs['environment']['versions'].items():
             require(importlib.metadata.version(name) == version, 'Environment version changed')
     def validate_assets(self):
         require(self.claimed and self.allocation_validated, 'Device gate must pass before checkpoint verification')
         self.validate_environment()
+        if hasattr(self,'scientific_environment_core'):
+            from schema_study.scientific_environment import verify_large_binaries
+            verify_large_binaries(self.scientific_environment_core)
         from schema_study.prepared_qwen import load_tokenizer, verified_identity, validate_configuration
         validate_configuration(self.refs['model'])
         require(self.refs['model']['seed'] == 13, 'Only seed 13 is accepted')

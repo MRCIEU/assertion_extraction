@@ -83,5 +83,5 @@ def inference_accounting_gate(runtime, metrics, reconciliation, allocation, requ
     require(all(allocation.get(k)==v for k,v in {'state':'COMPLETED','allocated_gpus':1,'requested_gpus':1}.items()), 'Successful GPU allocation accounting required')
     require(allocation.get('job_id')==runtime.get('job_id'), 'Inference job binding differs')
     require(not reconciliation.get('blocked') and reconciliation.get('open_allocations')==0, 'Inference accounting not settled')
-    require(reconciliation.get('states',{}).get('settled')==1, 'Exactly one settled first allocation required')
+    require(reconciliation.get('states',{}).get('settled',0)>=1, 'Settled inference allocation required')
     require(reconciliation.get('remaining_gpu_seconds',-1)>=required_reservation,'Training reservation exceeds remaining budget')

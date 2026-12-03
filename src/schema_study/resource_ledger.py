@@ -15,6 +15,8 @@ from schema_study.resource_contract import (COUNTERS, ResourceError, bind_worklo
 from schema_study.slurm_accounting import allocated_cost
 from schema_study.ledger_lock import ledger_lock, PROTOCOL
 
+from schema_study.resource_project_amendment import effective_project, validate_amendment
+
 OPEN = {"reserved", "submitting", "pending", "running", "accounting_wait"}
 
 
@@ -89,6 +91,9 @@ class ResourceLedger:
                         for k,v in original['entries'].items()), 'Historical usage lost')
             require(all(data['receipts'].get(k) == v for k,v in original['receipts'].items()), 'Historical accepted outputs lost')
         self._validate_data(data)
+        for record in data.get('project_amendments',[]):
+            evidence=self._amendment_path(record['amendment'])
+            require(evidence.is_file() and json.loads(evidence.read_text())==record,'Project amendment evidence missing/changed')
         return data
 
     def _validate_data(self, data):
@@ -104,7 +109,7 @@ class ResourceLedger:
         else:
             from schema_study.resource_phases import bundle, validate_project
             require(data.get('version') == 'resource-ledger-v2.1', 'Unknown ledger version; explicit migration required')
-            validate_project(data['project_approval'],self.approval)
+            validate_project(effective_project(data),self.approval)
             require(digest(self.approval) in data['phases'], 'Approval phase is not registered')
             require(set(data['entry_phases']) == set(data['entries']), 'Missing historical phase binding')
             require(data['phases'][digest(self.approval)] == bundle(self.approval,self.profile,self.workload), 'Current phase assets differ')
@@ -219,6 +224,29 @@ class ResourceLedger:
             self._register_phase(data,approval,profile,workload,now=now or utc_now())
             self._save(data)
 
+    def _amendment_path(self, amendment):
+        return self.path.with_name(self.path.name+'.project-amendment-'+digest(amendment)+'.json')
+
+    def amend_project(self, amendment, project, *, now=None):
+        """Explicit approved append; no edits to original migration/project grants."""
+        moment=now or utc_now()
+        with self._locked():
+            data=self._load()
+            require(data['version']=='resource-ledger-v2.1','Project amendment needs v2.1')
+            record={'amendment':copy.deepcopy(amendment),'project':copy.deepcopy(project)}
+            if record in data.get('project_amendments',[]):return self._summary(data)
+            validate_amendment(amendment,project,effective_project(data),self.approval,now=moment)
+            require(hashlib.sha256(self.path.read_bytes()).hexdigest()==amendment['previous_ledger_sha256'],
+                    'Ledger changed before explicit project amendment')
+            summary=self._summary(data)
+            require(summary['open_allocations']==0 and not summary['blocked'],'Settle current allocations before amendment')
+            require(project['total_gpu_seconds']>=summary['completed_gpu_seconds'],'Amendment cannot erase historical spend')
+            self._exclusive_durable(self._amendment_path(amendment),(json.dumps(record,sort_keys=True)+'\n').encode())
+            data.setdefault('project_amendments',[]).append(record)
+            self._event(data,'project_amendment',amendment_sha256=digest(amendment))
+            self._save(data)
+            return self._summary(self._load())
+
     def accounting_since(self):
         with self._locked():return self._load()['created_at']
 
@@ -315,7 +343,7 @@ class ResourceLedger:
         reserved=sum(e['reserved_gpu_seconds'] for e in entries if e['state'] in OPEN)
         phase_completed=sum(e.get('actual_gpu_seconds',0) for e in phase_entries if e['state']=='settled')
         phase_reserved=sum(e['reserved_gpu_seconds'] for e in phase_entries if e['state'] in OPEN)
-        ceiling=data['project_approval']['total_gpu_seconds'] if multi else self.approval['total_gpu_seconds']
+        ceiling=effective_project(data)['total_gpu_seconds'] if multi else self.approval['total_gpu_seconds']
         counts={k:sum(e['proposal'][k] for e in phase_entries if e['state']!='released') for k in COUNTERS}
         return {'completed_gpu_seconds':completed,'outstanding_gpu_seconds':reserved,
                 'remaining_gpu_seconds':ceiling-completed-reserved,'project_gpu_ceiling_seconds':ceiling,
@@ -350,7 +378,7 @@ class ResourceLedger:
             return {uid:copy.deepcopy(accepted[scientific_key(known[uid])]) for uid in unit_ids if scientific_key(known[uid]) in accepted}
 
     def _attempt_check(self, data, proposal):
-        from schema_study.resource_phases import scientific_key, validate_project
+        from schema_study.resource_phases import scientific_key, frozen_retry_key, validate_project
         attempt={k:proposal.get(k) for k in ('attempt_id','execution_id','retry_of')}
         require(attempt in self.approval.get('execution_attempts',[]), 'Exact execution attempt not explicitly approved')
         require(not any(e['proposal'].get('attempt_id')==attempt['attempt_id'] for e in data['entries'].values()), 'Attempt identity already used')
@@ -363,7 +391,13 @@ class ResourceLedger:
             if entry['state']=='released':continue
             _,workload=self._entry_context(data,key)
             old={scientific_key(u) for u in workload['units'] if u['unit_id'] in entry['proposal']['unit_ids']}
-            if keys.intersection(old):
+            explicit_rebinding=proposal.get('frozen_input_retry') is True and key in attempt['retry_of']
+            if explicit_rebinding:
+                prior=[u for u in workload['units'] if u['unit_id'] in entry['proposal']['unit_ids']]
+                require({frozen_retry_key(u) for u in prior}=={frozen_retry_key(known[u]) for u in proposal['unit_ids']},
+                        'Frozen-input retry changed scientific work')
+                require(not any(u['unit_id'] in data['receipts'] for u in prior),'Accepted scientific outputs must be reused, not rerun')
+            if keys.intersection(old) or explicit_rebinding:
                 require(entry['state']=='settled' and entry.get('accounting',{}).get('state') in
                         {'FAILED','CANCELLED','TIMEOUT','NODE_FAIL','OUT_OF_MEMORY','PREEMPTED','BOOT_FAIL','DEADLINE'},
                         'Existing work is open, successful, or lacks failed-attempt accounting')
@@ -394,14 +428,18 @@ class ResourceLedger:
             require(key not in data["entries"], "Duplicate execution identity")
             if data['version']=='resource-ledger-v2.1':
                 from schema_study.resource_phases import validate_project
-                validate_project(data['project_approval'],self.approval,now=now or utc_now())
-                require(timestamp(now or utc_now())+proposal['walltime_seconds']<=timestamp(data['project_approval']['valid_until']), 'Allocation exceeds project approval lifetime')
+                validate_project(effective_project(data),self.approval,now=now or utc_now())
+                require(timestamp(now or utc_now())+proposal['walltime_seconds']<=timestamp(effective_project(data)['valid_until']), 'Allocation exceeds project approval lifetime')
                 self._attempt_check(data,proposal)
             else:
                 claimed = {u for e in data['entries'].values() if e['state']!='released' for u in e['proposal']['unit_ids']}
                 require(not claimed.intersection(proposal['unit_ids']), 'Work already claimed; retries need separate explicit approval')
             summary = self._summary(data)
-            require(summary["open_allocations"] < self.approval["max_concurrency"], "Project concurrency exceeded")
+            project_limit=effective_project(data)['max_concurrency'] if data['version']=='resource-ledger-v2.1' else self.approval['max_concurrency']
+            require(summary["open_allocations"] < project_limit, "Project concurrency exceeded")
+            phase_open=sum(e['state'] in OPEN for k,e in data['entries'].items()
+                           if data['version']!='resource-ledger-v2.1' or data['entry_phases'][k]==digest(self.approval))
+            require(phase_open < self.approval['max_concurrency'], "Phase concurrency exceeded")
             require(cost <= summary["remaining_gpu_seconds"], "Project GPU budget exceeded")
             require(cost <= summary["phase_remaining_gpu_seconds"], "Phase GPU budget exceeded")
             for field in COUNTERS:
@@ -418,9 +456,9 @@ class ResourceLedger:
     def _project_execution_check(self, data, proposal, moment, *, whole_allocation):
         if data['version']=='resource-ledger-v2.1':
             from schema_study.resource_phases import validate_project
-            validate_project(data['project_approval'],self.approval,now=moment)
+            validate_project(effective_project(data),self.approval,now=moment)
             if whole_allocation:
-                require(timestamp(moment)+proposal['walltime_seconds']<=timestamp(data['project_approval']['valid_until']),
+                require(timestamp(moment)+proposal['walltime_seconds']<=timestamp(effective_project(data)['valid_until']),
                         'Allocation exceeds project approval lifetime')
 
     def begin_submission(self, execution_id, snapshot, *, now=None):

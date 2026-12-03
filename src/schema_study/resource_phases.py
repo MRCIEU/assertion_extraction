@@ -8,7 +8,7 @@ def validate_project(grant, approval, *, now=None):
         require(isinstance(grant.get(k),str) and grant[k].strip(), 'Missing project authority')
     require(grant.get('project_id') == approval['project_id'] and grant.get('ledger_path') == approval['ledger_path'], 'Project grant identity differs')
     require(type(grant.get('total_gpu_seconds')) is int and grant['total_gpu_seconds'] > 0, 'Independent project ceiling required')
-    require(grant.get('max_concurrency') == 1, 'Project concurrency must remain one')
+    require(type(grant.get('max_concurrency')) is int and 1<=grant['max_concurrency']<=4, 'Unsupported project concurrency')
     require(timestamp(grant['valid_until']) > timestamp(grant['valid_from']), 'Invalid project grant lifetime')
     if now is not None:
         require(timestamp(grant['valid_from']) <= timestamp(now) < timestamp(grant['valid_until']), 'Project approval expired or inactive')
@@ -23,11 +23,16 @@ def bundle(approval, profile, workload):
 
 
 def validate_phase(data, approval, profile, workload, *, now):
-    validate_project(data['project_approval'],approval,now=now)
+    from schema_study.resource_project_amendment import effective_project
+    project=effective_project(data)
+    validate_project(project,approval,now=now)
     validate_approval(approval,now=now)
     phase=bundle(approval,profile,workload)
-    require(approval.get('project_approval_sha256') == digest(data['project_approval']), 'New phase not bound to project grant')
+    require(approval.get('project_approval_sha256') == digest(project), 'New phase not bound to project grant')
     require(approval.get('phase_authorisation') == 'explicit_new_execution_phase', 'Explicit new phase approval absent')
+    require(approval['max_concurrency']<=project['max_concurrency'],'Phase concurrency exceeds project')
+    if 'permitted_profile_sha256' in project:
+        require(approval['scheduler']['profile_sha256'] in project['permitted_profile_sha256'],'Profile outside project amendment')
     old=next(iter(data['phases'].values()))
     require(approval['scheduler']['cluster'] == old['approval']['scheduler']['cluster']
             and profile.get('user') == old['profile'].get('user'), 'Unsupported accounting cluster/user change')
@@ -51,3 +56,11 @@ def scientific_key(unit):
     identity={k:v for k,v in unit['identity'].items() if k!='repository_commit'}
     return digest({'kind':unit['kind'],'identity':identity,'items':unit['items'],
                    'training_steps':unit.get('training_steps',0)})
+
+
+def frozen_retry_key(unit):
+    """Explicit environment repair only; exact frozen token items and science remain."""
+    from schema_study.resource_contract import COUNTERS, PER_ITEM
+    identity={k:v for k,v in unit['identity'].items() if k not in ('repository_commit','environment','tokenizer')}
+    return digest({'kind':unit['kind'],'identity':identity,'items':unit['items'],
+                   'conditions':unit['conditions'],**{k:unit[k] for k in COUNTERS+PER_ITEM}})
