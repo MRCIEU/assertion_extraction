@@ -21,6 +21,8 @@ def validate_authority(data, approval, *, now):
     if ref is None:
         return None
     grant = bound_document(ref)
+    if grant.get('version') == 'wp2a-delegated-authority-v1':
+        return validate_wp2a_authority(data,approval,grant,now=now)
     project = effective_project(data)
     require(grant.get('version') == 'bounded-work-package-authority-v1'
             and grant.get('state') == 'approved' and grant.get('authority'), 'Explicit work-package authority required')
@@ -57,6 +59,8 @@ def validate_authority(data, approval, *, now):
 def delegated_profile_permitted(data, approval, profile, *, now):
     """Only walltime can differ from an already permitted resource profile."""
     grant = validate_authority(data, approval, now=now)
+    if grant and grant.get('version') == 'wp2a-delegated-authority-v1':
+        return digest(profile) in grant['permitted_profile_sha256']
     if not grant or 'walltime_adjustment_within_project_envelope' not in grant['allowed_actions']:
         return False
     allowed = effective_project(data).get('permitted_profile_sha256', [])
@@ -74,6 +78,8 @@ def validate_derived_attempt(data, approval, profile, workload, proposal, *, now
     grant = validate_authority(data, approval, now=now or utc_now())
     if grant is None:
         return
+    if grant.get('version') == 'wp2a-delegated-authority-v1':
+        return validate_wp2a_attempt(data,approval,profile,workload,proposal,grant,now=now or utc_now())
     name = approval['delegated_workload']; scope = grant['institutional_scope']
     units = [u for u in workload['units'] if u['unit_id'] in proposal['unit_ids']]
     require(len(units) == 1 and frozen_retry_key(units[0]) == grant['scientific_frozen_keys'][name],
@@ -118,3 +124,57 @@ def validate_derived_attempt(data, approval, profile, workload, proposal, *, now
         require(all(data['entries'][key]['state'] == 'settled' and data['entries'][key].get('accounting', {}).get('state')
                     in {'FAILED', 'TIMEOUT', 'OUT_OF_MEMORY', 'NODE_FAIL', 'CANCELLED', 'PREEMPTED', 'BOOT_FAIL', 'DEADLINE'}
                     for key in new), 'Recover only after failed terminal accounting')
+
+
+def validate_wp2a_authority(data,approval,grant,*,now):
+    project=effective_project(data)
+    require(grant['state']=='approved' and grant['work_package_id']=='WP2A' and grant['authority'],'WP2A authority absent')
+    require(grant['ledger_path']==approval['ledger_path'] and grant['project_id']==approval['project_id'],'WP2A project differs')
+    require(grant['project_ceiling']==project['total_gpu_seconds']==21600 and project['max_concurrency']==2,'WP2A project envelope differs')
+    require(grant['maximum_additional_gpu_seconds']==14400 and grant['maximum_attempts_per_logical_workload']==2,'WP2A bounds differ')
+    require(timestamp(grant['valid_from'])<=timestamp(now)<timestamp(grant['valid_until'])
+            <=timestamp(project['valid_until']) and timestamp(approval['valid_until'])<=timestamp(grant['valid_until']),'WP2A expiry differs')
+    source=grant['specification'];path=Path(source['path'])
+    require(path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==source['sha256'],'WP2A specification changed')
+    require(grant['institutional_permission_confirmed'] is True,'WP2A institutional permission absent')
+    envelope=bound_document(grant['resource_envelope'])
+    require(envelope['state']=='approved' and envelope['maximum_additional_gpu_seconds']==14400
+            and grant['resource_envelope'] in project['work_package_resource_envelopes'],'WP2A envelope not recorded in canonical project')
+    for phase in data['phases'].values():
+        ref=phase['approval'].get('delegated_work_package')
+        if ref and bound_document(ref).get('work_package_id')=='WP2A':
+            require(ref==approval['delegated_work_package'],'WP2A authority cannot be replaced')
+    return grant
+
+
+def validate_wp2a_attempt(data,approval,profile,workload,proposal,grant,*,now):
+    require(digest(profile) in grant['permitted_profile_sha256'],'WP2A profile unapproved')
+    resource=profile['compatible_resources_by_mode']['inference'][proposal['gpu_profile']]
+    require(all(resource[k]==v for k,v in {'account':'sscm013902','partition':'gpu','qos':'normal',
+        'gres':'gpu:rtx_3090:1','gpus':1,'cpus':4,'memory_mib':32768,'min_gpu_memory_mib':23000}.items()),'WP2A resources differ')
+    require(resource['walltime_seconds']==proposal['walltime_seconds'],'WP2A walltime differs')
+    require(timestamp(now)+proposal['walltime_seconds']<=timestamp(grant['valid_until']),'WP2A allocation exceeds validity')
+    selected=[u for u in workload['units'] if u['unit_id'] in proposal['unit_ids']]
+    require(selected and all(frozen_retry_key(u)==grant['frozen_units'].get(u['unit_id']) for u in selected),'WP2A frozen work changed')
+    require({k:v for k,v in proposal['identity'].items() if k!='repository_commit'}==grant['scientific_identity'],'WP2A scientific environment changed')
+    logical=proposal.get('logical_workloads',[])
+    expected=sorted({grant['unit_logical_workloads'][u['unit_id']] for u in selected})
+    require(sorted(logical)==expected and len(logical)==len(set(logical)),'WP2A logical workload differs')
+    require(proposal['input_tokens']<=grant['maximum_input_tokens'] and proposal['output_tokens']<=grant['maximum_output_tokens'],
+            'WP2A token envelope exceeded')
+    consumed=0;attempts={key:0 for key in logical}
+    for key,entry in data['entries'].items():
+        phase=data['phases'][data['entry_phases'][key]]
+        ref=phase['approval'].get('delegated_work_package')
+        if not ref or ref!=approval['delegated_work_package'] or entry['state']=='released':continue
+        consumed+=entry['actual_gpu_seconds'] if entry['state']=='settled' else entry['reserved_gpu_seconds']
+        for name in set(entry['proposal'].get('logical_workloads',[])) & set(logical):attempts[name]+=1
+    require(consumed+proposal['gpus']*proposal['walltime_seconds']<=14400,'WP2A aggregate GPU envelope exceeded')
+    require(all(v<2 for v in attempts.values()),'WP2A logical attempt limit exhausted')
+    if any(attempts.values()):
+        recovery=approval.get('delegated_recovery',{})
+        require(recovery.get('corrective_action') and recovery.get('evidence'),'WP2A corrective evidence required')
+        bound_document(recovery['evidence'])
+        previous=data['entries'].get(recovery.get('previous_execution_id'),{})
+        require(previous.get('state')=='settled' and previous.get('accounting',{}).get('state') in {'FAILED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','CANCELLED','PREEMPTED','BOOT_FAIL','DEADLINE'},
+                'WP2A recovery requires failed terminal accounting')

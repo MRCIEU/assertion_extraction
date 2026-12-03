@@ -11,9 +11,9 @@ def token_identity(tokens):
     return hashlib.sha256(json.dumps(tokens, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
 
 
-def token_batch(rows, pad_id, max_sequence_tokens):
-    if not 1 <= len(rows) <= 2 or type(pad_id) is not int or pad_id < 0:
-        raise ValueError('Only explicit batch sizes 1 and 2 are supported')
+def token_batch(rows, pad_id, max_sequence_tokens, *, max_batch_size=2):
+    if max_batch_size not in (2,4,8) or not 1 <= len(rows) <= max_batch_size or type(pad_id) is not int or pad_id < 0:
+        raise ValueError('Batch exceeds the explicit bounded configuration')
     if type(max_sequence_tokens) is not int or max_sequence_tokens < 1:
         raise ValueError('Explicit positive sequence bound required')
     if any(not isinstance(r['request_id'], str) or not r['request_id'] for r in rows):

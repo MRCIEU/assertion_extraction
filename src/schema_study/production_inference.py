@@ -324,7 +324,7 @@ def candidate_scores(requests, completed=None, backend=None, ledger=None) -> dic
     return _run("candidate_scoring", requests, completed or {}, generate, ledger)
 
 
-def transformers_generate_tokens(model, tokenizer, rows, *, max_sequence_tokens, prefix=None, cache_identity=None, timings=None):
+def transformers_generate_tokens(model, tokenizer, rows, *, max_sequence_tokens, prefix=None, cache_identity=None, timings=None, max_batch_size=2):
     """Opt-in profiling extension of the existing Transformers backend.
 
     The caller owns the existing allocation/approval gates. Stage 4P never calls
@@ -336,7 +336,7 @@ def transformers_generate_tokens(model, tokenizer, rows, *, max_sequence_tokens,
 
     if model.training:
         raise ValueError('Inference requires eval mode')
-    batch = token_batch(rows, tokenizer.pad_token_id, max_sequence_tokens)
+    batch = token_batch(rows, tokenizer.pad_token_id, max_sequence_tokens, max_batch_size=max_batch_size)
     encoded = {key: torch.tensor(batch[key], dtype=torch.long, device=model.device)
                for key in ('input_ids', 'attention_mask')}
     kwargs = {}
@@ -367,7 +367,9 @@ def prepare_prefix_snapshot(model, prefix_ids, cache_identity):
     from transformers.cache_utils import DynamicCache
     from schema_study.efficiency_preparation import PrefixSnapshot
 
-    if transformers.__version__ != '4.56.1' or model.training or model.dtype != torch.bfloat16:
+    # 4.56.2 reviewed against its installed Qwen3, GenerationMixin and cache source;
+    # real DynamicCache/suffix/position isolation is covered by CPU tensor tests.
+    if transformers.__version__ not in ('4.56.1','4.56.2') or model.training or model.dtype != torch.bfloat16:
         raise ValueError('Pinned Transformers, BF16 and eval mode are required')
     if model.config.model_type != 'qwen3' or getattr(model.config, 'use_sliding_window', False):
         raise ValueError('Only the frozen full-attention Qwen3 path is prepared')

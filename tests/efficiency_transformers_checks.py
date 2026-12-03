@@ -34,7 +34,7 @@ class Tokenizer:
 
 
 class EfficiencyTransformersTests(unittest.TestCase):
-    def setUp(self): self.assertEqual(transformers.__version__,'4.56.1')
+    def setUp(self): self.assertIn(transformers.__version__,('4.56.1','4.56.2'))
 
     def cache(self):
         c=DynamicCache()

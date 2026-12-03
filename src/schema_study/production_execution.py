@@ -24,6 +24,9 @@ def publish(path, value):
 
 def validate_wave(binding, spec, rows, *, preparation_only=False):
     """Pure checks against the already bound resource workload, including builds."""
+    if spec.get('version') == 'wp2a-profile-wave-v1':
+        from schema_study.wp2a_profile import validate_profile_wave
+        return validate_profile_wave(binding,spec,rows)
     require(spec.get('version') == 'production-wave-v1', 'Unknown production contract')
     require(spec.get('executable') is (not preparation_only), 'Production wave execution state differs')
     require(spec.get('purpose') in ('formal', 'efficiency_profile'), 'Unknown execution purpose')
@@ -224,6 +227,9 @@ def execute_units(spec, rows, *, output, generate, build_prefix, metadata, label
 
 def execute_wave(binding, rows, output, *, allocation_deadline):
     """Single production entry, called by bp1_runtime inside an existing claim."""
+    if getattr(binding,'production_wave',{}).get('version') == 'wp2a-profile-wave-v1':
+        from schema_study.wp2a_profile import execute_profile_wave
+        return execute_profile_wave(binding,rows,output,allocation_deadline=allocation_deadline)
     require(all(getattr(binding,k,False) for k in ('claimed','assets_validated','allocation_validated','task_validated')), 'Mandatory execution gates incomplete')
     require(not binding.loaded, 'Model already loaded')
     require(Path(output).resolve() == Path(binding.proposal['output_destination']).resolve(), 'Output differs from the approved resource destination')
