@@ -57,6 +57,27 @@ class RuntimeTests(unittest.TestCase):
         self.assertIs(SemanticBinding.load_assets,IntegratedBinding.load_assets)
         self.assertIs(SemanticBinding.claim_existing_reservation,IntegratedBinding.claim_existing_reservation)
         self.assertIsNot(SemanticBinding.classify_output,IntegratedBinding.classify_output)
+    def test_preparation_enforces_accepted_source_and_approved_token_workload(self):
+        from schema_study.bp1_execution import digest
+        row,_=self.row();q=row['semantic_request']
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t);requests=p/'requests.json';requests.write_text(json.dumps([q]))
+            accepted=p/'acceptance.json';accepted.write_text(json.dumps({'complete':True,'files':{'requests.json':digest(requests)}}))
+            binding=SemanticBinding.__new__(SemanticBinding)
+            binding.task={'rows':{'path':str(requests),'sha256':digest(requests)},'source_acceptance':{'path':str(accepted),'sha256':digest(accepted)},
+                          'method':'localisation','population_id':q['source_version']}
+            binding.plan={'mode':'inference_smoke','limits':{'max_requests':1,'max_new_tokens':2048,'max_sequence_tokens':2050,'max_total_input_tokens':2}}
+            binding.proposal={'unit_ids':['synthetic-unit']};binding.tokenizer=None
+            item={'item_id':q['cache_key'],'input_sha256':q['input_ids_sha256'],'input_tokens':2,'target_tokens':0,'output_tokens_max':2048,
+                  'condition':{'setting':'zero_shot','split':'dev','entity':'not_applicable','predicate':'not_applicable','dataset':'biored'}}
+            binding.workload={'units':[{'unit_id':'synthetic-unit','items':[item]}]}
+            binding.claimed=binding.assets_validated=binding.allocation_validated=True
+            with patch('schema_study.prepared_qwen.render_tokens',return_value={'input_ids':[1,2],'prompt_tokens':2,'rendered_prompt':'synthetic prompt'}):
+                self.assertEqual(binding.prepare_task(),[row]);self.assertTrue(binding.task_validated)
+                item['input_sha256']='changed'
+                with self.assertRaises(ValueError):binding.prepare_task()
+                binding.claimed=False
+                with self.assertRaises(ValueError):binding.prepare_task()
     def test_decomposition_source_binding(self):
         *_,req,atom=fixture();validate_request(req,'decomposition')
         req['content']['findings'][0]['spans']=[[0,999999]]
