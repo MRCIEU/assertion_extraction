@@ -16,3 +16,20 @@ def load_qwen(model_id: str, revision: str, settings: dict):
     tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
     model = AutoModelForCausalLM.from_pretrained(model_id, revision=revision)
     return {"tokenizer": tokenizer, "model": model, "settings": dict(settings)}
+
+
+def load_prepared_qwen(configuration: dict):
+    """Stage 4C adapter to Stage 4B's verified offline loader, after allocation gates.
+
+    The Stage 4B module is intentionally absent at the common base. Missing
+    integration fails instead of falling back to the historical online loader.
+    """
+    from schema_study.prepared_qwen import load_tokenizer, load_verified_model, validate_configuration
+
+    validate_configuration(configuration)
+    if configuration["seed"] != 13:
+        raise ValueError("Stage 4C smoke tests require seed 13")
+    tokenizer, _ = load_tokenizer(configuration)
+    loaded = load_verified_model(configuration)
+    model = loaded["model"].to("cuda:0")
+    return model, tokenizer

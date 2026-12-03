@@ -1,0 +1,63 @@
+{
+  "contract": "bp1-execution/v1",
+  "mode": "inference_smoke",
+  "executable": false,
+  "synthetic": true,
+  "repository_commit": null,
+  "execution_id": null,
+  "reservation_id": null,
+  "expires_at": null,
+  "python": "/EXTERNAL/stage4b/environment/bin/python",
+  "output_dir": "/EXTERNAL/stage4c/smoke/UNIQUE_ID",
+  "resources": {
+    "account": "UNSET",
+    "partition": "UNSET",
+    "qos": "UNSET",
+    "nodes": 1,
+    "tasks": 1,
+    "gpus": 1,
+    "gres": "gpu:UNSET:1",
+    "gpu_name_pattern": "RTX.*3090",
+    "min_gpu_memory_mib": 23000,
+    "cpus": 4,
+    "memory_mib": 32768,
+    "walltime_seconds": 1200
+  },
+  "limits": {
+    "max_requests": 8,
+    "max_examples": 0,
+    "max_steps": 0,
+    "max_sequence_tokens": 8192,
+    "max_new_tokens": 384,
+    "max_total_input_tokens": 62464,
+    "max_total_output_tokens": 3072,
+    "micro_batch_size": 1
+  },
+  "manifests": {
+    "task": {
+      "path": "/EXTERNAL/task/accepted.json",
+      "sha256": null
+    },
+    "model": {
+      "path": "/EXTERNAL/model/accepted.json",
+      "sha256": null
+    },
+    "tokenizer": {
+      "path": "/EXTERNAL/tokenizer/accepted.json",
+      "sha256": null
+    },
+    "environment": {
+      "path": "/EXTERNAL/environment/accepted.json",
+      "sha256": null
+    },
+    "approval": {
+      "path": "/EXTERNAL/approval/accepted.json",
+      "sha256": null
+    }
+  },
+  "proposal_notes": [
+    "Disabled synthetic template, not an approval.",
+    "Resolve Stage 4A/B/D interfaces and verify a private BP1 resource profile before proposing execution.",
+    "One fixed setting, no retries, sweep, resume or escalation."
+  ]
+}
