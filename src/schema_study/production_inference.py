@@ -320,3 +320,59 @@ def candidate_scores(requests, completed=None, backend=None, ledger=None) -> dic
         return {"raw": json.dumps({"labels": scored["labels"]}), "labels": scored["labels"], "scores": scored}
 
     return _run("candidate_scoring", requests, completed or {}, generate, ledger)
+
+
+def transformers_generate_tokens(model, tokenizer, rows, *, max_sequence_tokens, prefix=None, cache_identity=None):
+    """Opt-in profiling extension of the existing Transformers backend.
+
+    The caller owns the existing allocation/approval gates. Stage 4P never calls
+    this function with a neural model. Exact pre-tokenised inputs avoid a second
+    tokenizer pass. Cached execution is initially batch one only.
+    """
+    import torch
+    from schema_study.efficiency_preparation import token_batch, extract_outputs
+
+    if model.training:
+        raise ValueError('Inference requires eval mode')
+    batch = token_batch(rows, tokenizer.pad_token_id, max_sequence_tokens)
+    encoded = {key: torch.tensor(batch[key], dtype=torch.long, device=model.device)
+               for key in ('input_ids', 'attention_mask')}
+    kwargs = {}
+    if prefix is not None:
+        if len(rows) != 1:
+            raise ValueError('Prefix-cache batch expansion is not enabled')
+        kwargs['past_key_values'] = prefix.fork(rows[0]['input_ids'], cache_identity, model)
+        # Supply full prompt and full mask. GenerationMixin removes exactly the
+        # cached prefix and derives absolute cache_position and RoPE positions.
+    with torch.inference_mode():
+        output = model.generate(**encoded, **kwargs, max_new_tokens=batch['max_new_tokens'],
+                                pad_token_id=tokenizer.pad_token_id, do_sample=False, num_return_sequences=1)
+    return extract_outputs(output.tolist(), batch, tokenizer.eos_token_id, tokenizer.pad_token_id, tokenizer.decode)
+
+
+def prepare_prefix_snapshot(model, prefix_ids, cache_identity):
+    """Experimental exact prefill, only for a future authorised paired comparison.
+
+    The stored snapshot is copied for every suffix. Never reuse it after adapter
+    switching or training; model_epoch must identify immutable loaded weights.
+    """
+    import torch
+    import transformers
+    from transformers.cache_utils import DynamicCache
+    from schema_study.efficiency_preparation import PrefixSnapshot
+
+    if transformers.__version__ != '4.56.1' or model.training or model.dtype != torch.bfloat16:
+        raise ValueError('Pinned Transformers, BF16 and eval mode are required')
+    if model.config.model_type != 'qwen3' or getattr(model.config, 'use_sliding_window', False):
+        raise ValueError('Only the frozen full-attention Qwen3 path is prepared')
+    if getattr(model.config, 'rope_scaling', None):
+        raise ValueError('Changed/dynamic RoPE is outside this cache prototype')
+    ids = torch.tensor([prefix_ids], dtype=torch.long, device=model.device)
+    if not 0 < len(prefix_ids) < model.config.max_position_embeddings:
+        raise ValueError('Invalid prefix length')
+    positions = torch.arange(len(prefix_ids), device=model.device)
+    with torch.inference_mode():
+        output = model(input_ids=ids, attention_mask=torch.ones_like(ids), position_ids=positions[None, :],
+                       cache_position=positions, past_key_values=DynamicCache(config=model.config),
+                       use_cache=True, logits_to_keep=1)
+    return PrefixSnapshot(prefix_ids, output.past_key_values, cache_identity, model)
