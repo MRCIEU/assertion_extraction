@@ -74,3 +74,9 @@ def unannotated_positive_frame(candidates,slots,predictions):
             'unresolved_no_observed_positive_ids':sorted(uncertain-positive),
             'scope':'observed predicted-positive union, not latent positives or gold negatives',
             'performance_values_used':False}
+
+
+def unannotated_positive_frame72(candidates, matrix_binding, predictions, *, final=False):
+    """Three-group continuation; preserve the historical 48-slot protocol above."""
+    from schema_study.semantic_formal72 import observed_positive_union
+    return observed_positive_union(candidates, matrix_binding, predictions, final=final)

@@ -34,3 +34,5 @@ Stage 4D 的独立资源规划接口见 [统一资源审批、预算和记账](r
 - [Stage 6B：语义评价器操作衔接](semantic_operations_stage6b.zh.md)
 
 - [Stage 6B：定向 NLI 方法复核与禁用的后续检查提案](nli_application_review.zh.md)
+
+- [WP-SEM：三组72条件语义与认识论操作合同](wp_sem_72.zh.md)
