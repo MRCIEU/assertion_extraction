@@ -1,0 +1,10 @@
+Draft only — not sent
+Subject: Academic research use of sentence-level-certainty weights
+
+Dear Dr Pei,
+
+I am a PhD researcher at the University of Bristol, working on biomedical relation extraction. I would like to use pedropei/sentence-level-certainty, revision 57bb19e0804a77689ca02f2b1d408d162413cdc2, locally to estimate sentence-level linguistic certainty in academic research.
+
+I found the MIT licence for the certainty-estimator code, but could not establish the licence covering these model weights. Could you confirm whether this checkpoint may be used for non-commercial academic research, and which licence or terms apply? We would cite your paper and retain the original prediction procedure.
+
+Many thanks.

@@ -60,7 +60,12 @@ def main():
             bindings.cpu_prepare(output)
         else:
             from schema_study.bp1_smoke import execute_backend
-            execute_backend(plan,rows,bindings,output)
+            try:
+                execute_backend(plan,rows,bindings,output)
+            finally:
+                # Semantic bindings seal even partial outputs; no retry or budget release.
+                if hasattr(bindings, 'seal_results'):
+                    bindings.seal_results(output, rows)
 
 
 if __name__ == "__main__":

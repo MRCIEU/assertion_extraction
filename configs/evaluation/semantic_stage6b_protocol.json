@@ -1,0 +1,66 @@
+{
+  "nli_interpretation": {
+    "version": "nli-sanity-interpretation/1",
+    "expected": {
+      "identity": "entailment",
+      "negation": "contradiction",
+      "hedging": "neutral",
+      "association_causation": "neutral",
+      "omission": "neutral",
+      "coarse_fine": "neutral",
+      "fine_coarse": "entailment",
+      "masked_name": "neutral",
+      "condition": "neutral"
+    },
+    "external_name": "named_recoverability_diagnostic_only",
+    "nonentailment_rule": "for intended-neutral challenges, contradiction is a recorded label disagreement, not false support; entailment is critical",
+    "failure_action": "stop_affected_measurement_use; no_threshold_fitting_or_replacement_model",
+    "scope": "ten_fixed_synthetic_pairs; not_biomedical_accuracy_estimate",
+    "paraphrase_coverage": "identity and category inheritance only; no dedicated lexical paraphrase pair in frozen ten cases"
+  },
+  "sampling": {
+    "version": "semantic-stratified-sampling/2",
+    "seed": 13,
+    "reference_per_corpus": 1000,
+    "predicted_unannotated_per_corpus": 250,
+    "reference_strata": "exact sorted native predicate set x native entity-pair types",
+    "predicted_strata": "native entity-pair types only; never predicted predicate or condition scores",
+    "allocation": "minimum four per nonempty stratum then square-root remaining size allocation",
+    "selection": "hash pseudo-random ranking within stratum; without replacement",
+    "matching": "same selected candidates for all 24 E/P conditions and both settings",
+    "cluster": "dataset/document_id retained; downstream uncertainty uses document clusters",
+    "estimand": "reference-positive and unannotated observed-positive frames reported separately",
+    "estimation": "HT totals and Hajek ratio; no unweighted sample-to-population generalisation"
+  },
+  "source_QC": {
+    "version": "semantic-source-qc/1",
+    "localisation_cases": 40,
+    "decomposition_cases": 40,
+    "reference_random_per_corpus": 10,
+    "reference_feature_coverage_cases": 20,
+    "selection": "source/reference features only; no extraction predictions or condition performance",
+    "features": [
+      "native_types",
+      "native_predicates",
+      "entity_pair",
+      "negation",
+      "epistemic_qualification",
+      "conditional",
+      "source_length",
+      "title_abstract"
+    ],
+    "estimated_minutes": 200,
+    "review_window_hours": [
+      3,
+      4
+    ],
+    "review_scope": "source fidelity, exhaustive relevant findings, atomicity, qualifiers, entity masking and duplicates",
+    "systematic_error": "stop affected scope; document source-only correction and new version before refreezing",
+    "individual_auto_acceptance": "structural plus sampled-QC protocol; never individually human validated",
+    "unannotated_positive_extension": "at most 10 additional source-only cases after union frame exists; 50 extra minutes",
+    "no_exhaustive_manual_annotation": true
+  },
+  "GPU_execution_enabled": false,
+  "certainty_acquisition_enabled": false,
+  "full_inventory_execution_enabled": false
+}

@@ -694,7 +694,7 @@ def actual_semantic_workload(stage_requests, *, token_counter=None):
     return {'stages':result,'execution_enabled':False,'GPU_owner':'Stage4D_4R_single_canonical_ledger','separate_semantic_budget':False}
 
 
-def run_encoder_cpu(plan, approval, *, asset_manifest, rows):
+def run_encoder_cpu(plan, approval, *, asset_manifest, rows, progress=None):
     """Explicit offline CPU-only entry point. This preparation never calls it enabled.
 
     Approval binds the complete plan, rows and acquired asset manifest. No scheduler,
@@ -720,7 +720,7 @@ def run_encoder_cpu(plan, approval, *, asset_manifest, rows):
     if protocol is None or plan['protocol']!=protocol:raise ValueError('Unsupported evaluator/protocol')
     if not 0<len(rows)<=limit['max_requests'] or limit['batch_size']!=1 or not 1<=limit['threads']<=4 or not 1<=limit['walltime_seconds']<=3600:
         raise ValueError('CPU workload bounds invalid')
-    if int(os.environ.get('SLURM_CPUS_PER_TASK','0'))<limit['threads']:raise ValueError('CPU allocation too small')
+    if int(os.environ.get('SLURM_CPUS_PER_TASK','0'))!=limit['threads']:raise ValueError('CPU allocation differs')
     if plan.get('scope') not in ('synthetic_sanity','deduplicated_inventory'):raise ValueError('Unknown CPU scope')
     if len({r.get('cache_key') for r in rows})!=len(rows):raise ValueError('CPU inputs must be deduplicated')
     if plan['scope']=='synthetic_sanity' and any(r.get('synthetic') is not True for r in rows):raise ValueError('Sanity scope requires synthetic inputs')
@@ -759,19 +759,29 @@ def run_encoder_cpu(plan, approval, *, asset_manifest, rows):
         import torch
         from transformers import AutoTokenizer,AutoModelForSequenceClassification
         torch.set_num_threads(limit['threads']);torch.manual_seed(13)
+        if mode=='certainty':
+            # Static inspection adds no pickle execution and never expands allowlists.
+            unsafe=torch.serialization.get_unsafe_globals_in_checkpoint(str(checkpoint/'pytorch_model.bin'))
+            if unsafe:raise ValueError('Certainty checkpoint requires unapproved pickle globals; stop without allowlisting')
         tokenizer=AutoTokenizer.from_pretrained(str(checkpoint),local_files_only=True,trust_remote_code=False)
         encoded=[certainty_encoding(r['text'],tokenizer) if mode=='certainty' else nli_encoding(r,tokenizer) for r in rows]
         processed=sum(60 if mode=='certainty' else (len(x['input_ids']) if x['input_ids'] else 0) for x in encoded)
         if processed>limit['max_input_tokens']:raise ValueError('Actual CPU token budget exceeded')
+        if progress:progress({'event':'encoded','lengths':[{k:v for k,v in e.items() if k!='input_ids'} for e in encoded],'processed_input_tokens':processed})
         model=AutoModelForSequenceClassification.from_pretrained(str(checkpoint),local_files_only=True,trust_remote_code=False,
                   torch_dtype=torch.float32,use_safetensors=mode=='nli',weights_only=True).to('cpu').eval()
         if mode=='certainty' and model.config.num_labels!=1:raise ValueError('Expected one regression scalar')
         if mode=='nli' and {int(k):v.lower() for k,v in model.config.id2label.items()}!={0:'contradiction',1:'neutral',2:'entailment'}:raise ValueError('NLI label mapping changed')
         load_seconds=time.monotonic()-start;results=[];inference_start=time.monotonic()
+        if progress:progress({'event':'loaded','load_seconds':load_seconds})
         with torch.no_grad():
             for row,enc in zip(rows,encoded):
                 if mode=='nli' and enc['input_ids'] is None:
-                    results.append({'cache_key':row['cache_key'],**enc,'probabilities':None,'label':None});continue
+                    result={'cache_key':row['cache_key'],**enc,'probabilities':None,'label':None}
+                    results.append(result)
+                    if progress:progress({'event':'result','result':result})
+                    continue
+                if progress:progress({'event':'request_started','cache_key':row['cache_key']})
                 ids=torch.tensor([enc['input_ids']],dtype=torch.long,device='cpu')
                 # Official certainty intentionally omits attention mask. Batch 1
                 # keeps original fixed-length padding and is also deterministic.
@@ -779,11 +789,15 @@ def run_encoder_cpu(plan, approval, *, asset_manifest, rows):
                 if mode=='certainty':result=certainty_result(row,float(logits[0]),full_token_count=enc['full_token_count'])
                 else:
                     probs=torch.softmax(logits.float(),dim=-1).tolist();result=nli_result(dict(zip(NLI_PROTOCOL['labels'],probs)))
-                results.append({'cache_key':row['cache_key'],**result,'encoding':{k:v for k,v in enc.items() if k!='input_ids'}})
+                item={'cache_key':row['cache_key'],**result,'encoding':{k:v for k,v in enc.items() if k!='input_ids'}}
+                results.append(item)
+                if progress:progress({'event':'result','result':item})
         elapsed=time.monotonic()-inference_start
         return {'results':results,'measurement_kind':'functionality_not_evaluator_accuracy','device':'cpu',
                 'load_seconds':load_seconds,'inference_seconds':elapsed,'requests_per_second':len(rows)/elapsed,
                 'cpu_user_seconds':resource.getrusage(resource.RUSAGE_SELF).ru_utime,
+                'cpu_system_seconds':resource.getrusage(resource.RUSAGE_SELF).ru_stime,
+                'end_to_end_seconds':time.monotonic()-start,
                 'peak_rss_kib_linux':resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                 'processed_input_tokens':processed,'actual_batch_size':1,'environment_versions':plan['environment_versions'],
                 'protocol_hash':stable_hash(protocol),'asset_manifest_hash':stable_hash(asset_manifest)}

@@ -32,12 +32,14 @@ def profile_resources(profile, mode):
 
 
 class IntegratedBinding:
+    task_version = 'integrated-task-v1'
+
     def __init__(self, plan, refs):
         manifest_check(plan, execute=True)
         self.plan, self.refs = plan, refs
         require(plan["git_executable"] == refs["environment"]["scheduler_executables"]["git"], "Git executable differs from environment")
         self.task = refs['task']
-        require(self.task.get('version') == 'integrated-task-v1', 'Integrated task contract absent')
+        require(self.task.get('version') == self.task_version, 'Integrated task contract absent')
         require(self.task.get('accepted') is True, 'Task preparation not accepted')
         self.profile = read_bound(self.task['resource_profile'])
         self.workload = read_bound(self.task['resource_workload'])
@@ -54,17 +56,21 @@ class IntegratedBinding:
             require(plan['resources'][key] == self.proposal['scheduler'][key], 'Scheduler scope mismatch')
         # Bind CPU, RAM, QOS and typed GRES to the verified profile, not arbitrary plan values.
         require(plan['resources'] == profile_resources(self.profile, plan['mode']), 'Full scheduler profile differs')
-        expected_identity = {'model': identity(refs['model']),
-            'tokenizer': identity(refs['tokenizer']['identity']), 'environment': identity(refs['environment']),
-            'entity_schema': self.schema['schema_id'], 'predicate_schema': self.schema['predicate_source_sha256'],
-            'prompt': self.task['prompt_version'], 'dataset_version': self.task['population_id'],
-            'backend': 'transformers', 'seed': 13, 'decoding': identity(plan['decoding'])}
+        expected_identity = self.expected_identity()
         for key, expected in expected_identity.items():
             require(self.proposal['identity'][key] == expected, 'Approved asset/task identity differs: '+key)
         self.ledger = ResourceLedger(refs['approval']['ledger_path'], refs['approval'], self.profile, self.workload)
         self.accounting = SlurmAccounting(self.profile)
         self.claimed = self.assets_validated = self.allocation_validated = self.task_validated = False
         self.loaded = False
+
+    def expected_identity(self):
+        refs, plan = self.refs, self.plan
+        return {'model': identity(refs['model']),
+            'tokenizer': identity(refs['tokenizer']['identity']), 'environment': identity(refs['environment']),
+            'entity_schema': self.schema['schema_id'], 'predicate_schema': self.schema['predicate_source_sha256'],
+            'prompt': self.task['prompt_version'], 'dataset_version': self.task['population_id'],
+            'backend': 'transformers', 'seed': 13, 'decoding': identity(plan['decoding'])}
 
     def snapshot(self):
         return self.accounting.snapshot(since=self.refs['approval']['valid_from'], user=self.profile['user'])
@@ -186,6 +192,9 @@ class IntegratedBinding:
 
 def integrate(plan, refs):
     """Return a binding with closed load gates; no weights, CUDA or downloads here."""
+    if refs.get('task', {}).get('version') == 'semantic-task-v1':
+        from schema_study.semantic_runtime import SemanticBinding
+        return SemanticBinding(plan, refs)
     return IntegratedBinding(plan, refs)
 
 
