@@ -215,7 +215,7 @@ class ResourceLedger:
         known={u['unit_id']:scientific_key(u) for p in data['phases'].values() for u in p['workload']['units']}
         require(all(u['unit_id'] not in known or known[u['unit_id']]==scientific_key(u) for u in workload['units']), 'Scientific unit identity reused for changed work')
         data['phases'][key]=copy.deepcopy(phase)
-        self._event(data,'register_phase',approval_sha256=key,project_ceiling_unchanged=data['project_approval']['total_gpu_seconds'])
+        self._event(data,'register_phase',approval_sha256=key,project_ceiling_unchanged=effective_project(data)['total_gpu_seconds'])
 
     def register_phase(self, approval, profile, workload, *, now=None):
         with self._locked():
@@ -500,7 +500,7 @@ class ResourceLedger:
             require(manifest.get("output_dir") == p["output_destination"], "C output differs")
             require(timestamp(manifest.get("expires_at")) <= timestamp(self.approval["valid_until"]), "C validity exceeds approval")
             if data["version"]=="resource-ledger-v2.1":
-                require(timestamp(manifest.get("expires_at"))<=timestamp(data["project_approval"]["valid_until"]), "C validity exceeds project approval")
+                require(timestamp(manifest.get("expires_at"))<=timestamp(effective_project(data)["valid_until"]), "C validity exceeds project approval")
             r, limits = manifest["resources"], manifest["limits"]
             for key in ("account", "partition"):
                 require(r.get(key) == p["scheduler"][key], "C scheduler differs")
