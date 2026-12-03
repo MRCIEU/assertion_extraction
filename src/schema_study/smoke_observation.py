@@ -64,6 +64,7 @@ def expected_lora_parameters(config, rank=16):
 
 
 def training_audit(model):
+    require(getattr(model, '_schema_study_lora_attachment_count', None)==1, 'Exactly one lifecycle LoRA attachment required')
     parameters=list(model.named_parameters());trainable=[(n,p) for n,p in parameters if p.requires_grad]
     require(trainable and all('lora_' in n for n,p in trainable), 'Base parameter exposed to training')
     require(all(not p.requires_grad for n,p in parameters if 'lora_' not in n), 'Base parameters must be frozen')
@@ -73,7 +74,7 @@ def training_audit(model):
     require(actual==expected,'Unexpected LoRA trainable parameter count')
     require(model.is_gradient_checkpointing is True,'Gradient checkpointing is not active')
     require(model.config._attn_implementation=='sdpa','SDPA required')
-    return {'trainable_parameters':actual,'expected_trainable_parameters':expected,'base_frozen':True,'target_modules':list(modules),'gradient_checkpointing_active':True,'attention_implementation':'sdpa'}
+    return {'lora_attachments':1,'trainable_parameter_details':[{'name':n,'count':p.numel(),'dtype':str(p.dtype)} for n,p in trainable],'trainable_parameters':actual,'expected_trainable_parameters':expected,'base_frozen':True,'target_modules':list(modules),'gradient_checkpointing_active':True,'attention_implementation':'sdpa'}
 
 
 def inference_accounting_gate(runtime, metrics, reconciliation, allocation, required_reservation=2700):

@@ -105,7 +105,9 @@ def execute_backend(plan, rows, bindings, output: Path):
         from schema_study.production_lora import collate_rows, fit, production_configuration, restore_into_new_model
         from schema_study.assistant_loss import assistant_position_loss
         # Reuse production prompt/padding masking, rather than a second collator.
-        batches = [collate_rows(rows[i:i+limits["micro_batch_size"]]) for i in range(0,len(rows),limits["micro_batch_size"])]
+        # The binding has verified this exact cyclic presentation order.
+        presentations = [rows[i % len(rows)] for i in range(limits["max_steps"] * 16)]
+        batches = [collate_rows(presentations[i:i+limits["micro_batch_size"]]) for i in range(0,len(presentations),limits["micro_batch_size"])]
         for row in rows:
             require(row["eos_id"] in row["input_ids"][row["prompt_tokens"]:], "Assistant EOS supervision missing")
         for batch in batches:
@@ -119,9 +121,11 @@ def execute_backend(plan, rows, bindings, output: Path):
         model.gradient_checkpointing_enable()
         model.enable_input_require_grads()
         model.train()
-        audit = training_audit(model)
-        detail("training_audit.PRIVATE.jsonl", audit)
-        stage("training", **audit)
+        audit = {}
+        def initialized(m):
+            audit.update(training_audit(m))
+            detail("training_audit.PRIVATE.jsonl", audit)
+            stage("training", **audit)
         selected_records=[]; micro_records=[]; updates=[]; before=[]
         def selected(record):
             require(record["selected_positions"] < record["sequence_tokens"], "Dense logits fallback")
@@ -132,7 +136,7 @@ def execute_backend(plan, rows, bindings, output: Path):
         def micro(record):
             micro_records.append(record)
             detail("microbatch_timing.PRIVATE.jsonl",record)
-        def update(phase,m,step,accumulation):
+        def update(phase,m,step,accumulation,learning_rates):
             nonlocal before
             parameters=[p for p in m.parameters() if p.requires_grad]
             if phase=="before":
@@ -141,23 +145,30 @@ def execute_backend(plan, rows, bindings, output: Path):
                 before=[p.detach().clone() for p in parameters]
             else:
                 changed=sum(not torch.equal(p.detach(),old) for p,old in zip(parameters,before))
-                require(changed>0 and all(bool(torch.isfinite(p).all()) for p in parameters), "Optimiser did not produce finite changed parameters")
+                require(all(bool(torch.isfinite(p).all()) for p in parameters), "Nonfinite parameters after optimiser step")
+                nonzero_lr = any(rate != 0 for rate in learning_rates)
+                require(changed>0 if nonzero_lr else changed==0, "Parameter change inconsistent with applied learning rate")
                 before=[]
-                record={"step":step,"gradient_accumulation":accumulation,"finite_nonzero_gradients":True,"changed_parameter_tensors":changed,**gpu_process_memory()}
+                record={"step":step,"gradient_accumulation":accumulation,"finite_nonzero_gradients":True,"learning_rates":learning_rates,"optimizer_step_executed":True,"nonzero_parameter_update":changed>0,"changed_parameter_tensors":changed,**gpu_process_memory()}
                 updates.append(record);detail("optimizer_updates.PRIVATE.jsonl",record)
-        times = []
-        result = fit(model,batches,configuration=configuration,steps=limits["max_steps"],output_dir=output/"checkpoint",fingerprints={"input":plan["manifests"]["task"]["sha256"],"configuration":plan["execution_id"]},step_observer=times.append,loss_function=loss_function,batch_observer=micro,update_observer=update)
+        times = []; checkpoint_records = []
+        def checkpoint(record):
+            checkpoint_records.append(record)
+            detail("checkpoint_timing.PRIVATE.jsonl",record)
+        result = fit(model,batches,configuration=configuration,steps=limits["max_steps"],output_dir=output/"checkpoint",fingerprints={"input":plan["manifests"]["task"]["sha256"],"configuration":plan["execution_id"]},step_observer=times.append,loss_function=loss_function,batch_observer=micro,initialization_observer=initialized,optimizer_step_observer=update,checkpoint_observer=checkpoint)
         # fit already validates writing and reading a finite adapter checkpoint.
         # Restore into the existing base without taking another optimiser step.
         stage("checkpoint_readback")
+        readback_started = time.perf_counter()
         saved = torch.load(output/"checkpoint"/"adapter_checkpoint.pt",map_location="cpu",weights_only=False)
         optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad],lr=1e-4)
         restored, _ = restore_into_new_model(saved,model,optimizer,expected={"input":plan["manifests"]["task"]["sha256"],"configuration":plan["execution_id"],"total_steps":limits["max_steps"]},load_optimizer=True)
+        readback_seconds = time.perf_counter()-readback_started
         require(restored == result["steps"], "Checkpoint restore step mismatch")
         require(result["steps"] == limits["max_steps"], "Smoke stopped before required optimiser steps")
         require(len(micro_records)==len(selected_records)==result["steps"]*16, "Training presentation accounting differs")
         (output/"checkpoint"/"SMOKE_ONLY.PRIVATE.json").write_text(json.dumps({"formal_evaluation_prohibited":True,"fresh_process_resume_verified":False,"execution_id":plan["execution_id"]})+"\n")
-        metrics.update(training_audit=audit,selected_logits_verified=True,dense_logits_fallback=False,optimizer_updates=updates,supervised_target_tokens=sum(x["supervised_tokens"] for x in selected_records),microbatch_measurements=len(micro_records))
+        metrics.update(checkpoint_measurements=checkpoint_records,checkpoint_readback_seconds=readback_seconds,learning_rates=result["learning_rates"],training_audit=audit,selected_logits_verified=True,dense_logits_fallback=False,optimizer_updates=updates,supervised_target_tokens=sum(x["supervised_tokens"] for x in selected_records),microbatch_measurements=len(micro_records))
         actual_presentations = result["steps"]*16
         actual_tokens = sum(len(rows[i % len(rows)]["input_ids"]) for i in range(actual_presentations))
         require(metrics['supervised_target_tokens'] == sum(len(rows[i % len(rows)]['input_ids'])-rows[i % len(rows)]['prompt_tokens'] for i in range(actual_presentations)), "Actual assistant supervision count differs")

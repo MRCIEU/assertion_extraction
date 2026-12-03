@@ -18,10 +18,20 @@
 
 推理保存原始回答、finish reason、strict parser 状态、每请求精确输入／生成 token 与时间。Torch峰值allocated/reserved显存与当前进程的 nvidia-smi 点采样分列；点采样不冒充峰值。吞吐指标包含本次诊断开销，不作为正式速度结论。
 
-LoRA核对冻结base、目标modules、由Qwen架构维度推导的trainable参数数、真实gradient checkpointing、SDPA、assistant mask与EOS。记录每次实际 `logits_to_keep` 的选中位置数量和返回shape；不允许dense fallback。每次更新检查有限非零梯度、参数实际变化；记录16次累积的microbatch forward/backward时间和每步时间。可选诊断hook不改变历史fit默认路径或学习目标。
+LoRA核对冻结base、目标modules、由Qwen架构维度推导的trainable参数数、真实gradient checkpointing、SDPA、assistant mask与EOS。记录每次实际 `logits_to_keep` 的选中位置数量和返回shape；不允许dense fallback。每次优化器步骤检查有限非零梯度、实际学习率和参数变化；非零学习率要求出现参数更新，零学习率步骤须保留不变并单独记录；记录16次累积的microbatch forward/backward时间和每步时间。可选诊断hook不改变历史fit默认路径或学习目标。
 
 现有checkpoint save/readback复用；成功后写入 `SMOKE_ONLY.PRIVATE.json`，明确不能用于正式test/BC8评价。相同进程的restore不得写成fresh-process resume。不得为reload增加GPU作业。
 
 ## 交付边界
 
 所有实际报告、approval、manifest、ledger、输出与日志在获批BP1存储。Git只包含通用实现、synthetic tests和本文。许可未确认时状态为 **BLOCKED BY EXECUTION AUTHORISATION**；所有测量结果字段必须为未运行或null，不得把准备测试当作GPU实测。
+
+## 最后修正：唯一 adapter 初始化边界
+
+`IntegratedBinding.load_assets(training=True)` 只返回已验证的 base model。`production_lora.fit` 统一负责以传入的冻结配置注入 adapter；fresh 路径遇到已有 adapter 立即拒绝，不覆盖或重新初始化。resume 在新 base 上先注入再恢复；已注入的新对象必须通过单一 adapter、配置一致、base 冻结和 LoRA 可训练检查，才能直接恢复。保存配置不匹配或冻结 adapter 不会触发隐式重注入。历史 `update_observer` 接口保留，新观测 hook 均为可选参数。
+
+参数审计在注入和 placement 之后、首次 loss 之前运行。实际参数名、数量和 dtype 只写 BP1 私有报告。冻结 Qwen3-8B 架构预期 43,646,976 个可训练参数，仍须 GPU 实测核对。selected-position loss 与原 checkpoint restore 逻辑保持不变。
+
+原32次呈现的顺序为16个固定样本重复两次，backend 据此构建完整批次，避免在第二步耗尽仅16个批次的列表。样本、token、presentation order 和两步上限不变。既有两步 warmup/linear-decay 的实际学习率为 `[1e-4, 0.0]`：第二步仍做16次forward/backward和optimizer step，但不应产生非零参数更新。未改变scheduler或增加步骤。
+
+新增 model-free 测试通过真实 binding → backend → fit → attach_lora 调用链、selected-position tensor loss、AdamW、save/readback 验证；仅外部权重加载、PEFT注入和CUDA设备用synthetic doubles。测试不构建神经网络、不读取预训练权重，也不证明实际PEFT或GPU可行性。另覆盖fresh base resume、预注入对象resume和拒绝重复/不兼容注入。

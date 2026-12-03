@@ -168,9 +168,7 @@ class IntegratedBinding:
         started = time.perf_counter()
         model.to('cuda:0')
         self.load_measurements['device_transfer_seconds'] = time.perf_counter()-started
-        if training:
-            from schema_study.production_lora import attach_lora
-            attach_lora(model)
+        # Return the base only. The training lifecycle owns adapter injection.
         return model, self.tokenizer
 
     def classify_output(self, row, raw, *, complete=True):
