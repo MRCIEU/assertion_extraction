@@ -145,3 +145,36 @@ class SemanticIdentityTests(unittest.TestCase):
         zero={'model':'synthetic','adapter':'none'};sft={'model':'synthetic','adapter':'synthetic-adapter'}
         self.assertNotEqual(semantic_condition_id('E0/P0',zero),semantic_condition_id('E0/P0',sft))
         self.assertEqual(expected_slot('c','E0/P0','p','s',zero)['condition_id'],semantic_condition_id('E0/P0',zero))
+
+class SubmissionTransactionTests(unittest.TestCase):
+    def run_transaction(self, fail=False):
+        import subprocess
+        from types import SimpleNamespace
+        from schema_study.stage4_integrated_execution import submit
+        events=[]
+        class Ledger:
+            def reserve(self,*args):events.append('reserve');return 'synthetic-token'
+            def bind_execution_manifest(self,*args):events.append('manifest')
+            def begin_submission(self,*args):events.append('intent')
+            def bind_job(self,*args):events.append('job')
+        binding=SimpleNamespace(ledger=Ledger(),proposal={},snapshot=lambda:{},profile={'scheduler_executables':{'sbatch':'/synthetic/sbatch'}})
+        def scheduler(argv,**kwargs):
+            events.append('scheduler')
+            self.assertIn('--comment=synthetic-token',argv)
+            self.assertNotIn('--test-only',argv)
+            if fail:raise subprocess.TimeoutExpired('synthetic-sbatch',60)
+            return SimpleNamespace(stdout='123\n')
+        with tempfile.TemporaryDirectory() as root:
+            manifest=Path(root)/'synthetic.json';manifest.write_text(json.dumps({'synthetic':False,'reservation_id':'synthetic-token','execution_id':'synthetic'}))
+            with patch('schema_study.stage4_integrated_execution.manifest_check'),patch('schema_study.stage4_integrated_execution.file_checks',return_value={'approval':{}}),patch('schema_study.stage4_integrated_execution.integrate',return_value=binding),patch('schema_study.stage4_integrated_execution.sbatch_argv',return_value=['sbatch','--test-only','--no-requeue','/synthetic/script']),patch('schema_study.stage4_integrated_execution.subprocess.run',side_effect=scheduler) as call:
+                if fail:
+                    with self.assertRaises(subprocess.TimeoutExpired):submit(manifest,Path(root),Path(root))
+                else:self.assertEqual(submit(manifest,Path(root),Path(root))['job_id'],'123')
+                self.assertEqual(call.call_count,1)
+        return events
+
+    def test_durable_intent_precedes_single_scheduler_call(self):
+        self.assertEqual(self.run_transaction(),['reserve','manifest','intent','scheduler','job'])
+
+    def test_uncertain_submission_has_no_retry_or_job_binding(self):
+        self.assertEqual(self.run_transaction(fail=True),['reserve','manifest','intent','scheduler'])
