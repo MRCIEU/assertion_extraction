@@ -216,8 +216,16 @@ def encoder_weight_policy(revision,torch_version,sha256,byte_count):
     return {'use_safetensors':False,'weights_only':True}
 
 
-def load_runtime(condition,configuration,paths,gate,*,training=False,adapter=None):
-    group=configuration['scientific']['group'];validate_configuration(configuration,group,executing=True)
+def load_runtime(condition,configuration,paths,gate,*,training=False,adapter=None,readiness=False):
+    group=configuration['scientific']['group']
+    if readiness:
+        # A live readiness capability permits testing proposed hardware limits;
+        # it never turns those proposed limits into a formal acceptance receipt.
+        from schema_study.wpf0_runtime import ReadinessGate
+        if not isinstance(gate,ReadinessGate) or not gate.active:raise PermissionError('Live WP-F0 readiness capability required')
+        validate_configuration(configuration,group,executing=False)
+        if configuration['runtime'].get('hardware_validated') is not False:raise ValueError('Readiness must not claim prior hardware acceptance')
+    else:validate_configuration(configuration,group,executing=True)
     require_gate(gate,condition,'train' if training else 'evaluate',configuration)
     if training and group=='A':raise ValueError('Zero-shot group cannot train')
     if adapter is not None and (training or group!='B'):raise ValueError('Only B evaluation accepts an adapter')
