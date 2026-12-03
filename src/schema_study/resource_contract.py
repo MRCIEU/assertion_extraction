@@ -84,7 +84,8 @@ def validate_approval(approval, *, now=None, executable=True):
     for condition in conditions:
         require(set(condition) == {"dataset", "split", "entity", "predicate", "setting"}, "Condition shape mismatch")
         require(all(isinstance(v, str) and v for v in condition.values()), "Empty condition")
-        require(condition["setting"] in {"zero_shot", "sft_eval", "sft_train"}, "Unsupported setting")
+        require(condition["setting"] in {"zero_shot", "sft_eval", "sft_train"} or
+                (approval.get("diagnostic_only") is True and condition == {"dataset":"infrastructure","split":"diagnostic","entity":"none","predicate":"none","setting":"cuda_diagnostic"}), "Unsupported setting")
     require(len({digest(c) for c in conditions}) == len(conditions), "Duplicate conditions")
     if cpu:
         require(all(c["dataset"] == "synthetic" for c in conditions), "Research data forbidden in CPU transaction")
@@ -123,7 +124,17 @@ def validate_proposal(approval, proposal, *, now=None):
     units = proposal.get("unit_ids")
     require(isinstance(units, list) and units and all(isinstance(u, str) and u for u in units), "Missing work identities")
     require(len(set(units)) == len(units), "Duplicate work identity")
-    require(proposal["requests"] + proposal["training_examples"] > 0, "Empty workload")
+    if proposal.get("kind") == "cuda_diagnostic":
+        require(approval.get("diagnostic_only") is True, "Independent diagnostic approval required")
+        require(approval.get("additional_approved_gpu_seconds") == 120, "Diagnostic grant must be separately bounded")
+        require(approval.get("diagnostic_confirmation",{}).get("confirmed") is True
+                and bool(approval["diagnostic_confirmation"].get("evidence")), "Explicit diagnostic confirmation absent")
+        require(all(proposal[k]==0 for k in COUNTERS+PER_ITEM), "Diagnostic must have zero scientific workload")
+        require(wall<=120 and len(units)==1 and not proposal.get("depends_on"), "Diagnostic allocation scope differs")
+        require(proposal["identity"]["model"]==proposal["identity"]["adapter"]==proposal["identity"]["tokenizer"]=="none", "Model forbidden in diagnostic")
+    else:
+        require(approval.get("diagnostic_only") is not True, "Diagnostic grant cannot authorise science")
+        require(proposal["requests"] + proposal["training_examples"] > 0, "Empty workload")
     root = Path(approval["output_root"]).resolve()
     output = Path(proposal.get("output_destination", "")).resolve()
     require(output != root and root in output.parents, "Output must be inside approved root")

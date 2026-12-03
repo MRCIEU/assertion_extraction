@@ -22,7 +22,9 @@ export MKL_NUM_THREADS="$OMP_NUM_THREADS" OPENBLAS_NUM_THREADS="$OMP_NUM_THREADS
 tmp_root="${SLURM_TMPDIR:-/tmp}"
 export TMPDIR
 TMPDIR=$(mktemp -d "$tmp_root/p1-bp1-${SLURM_JOB_ID}.XXXXXXXX")
-"$python" -m schema_study.bp1_runtime "$mode" "$manifest" &
+runtime_module=schema_study.bp1_runtime
+[[ "$mode" != cuda_diagnostic ]] || runtime_module=schema_study.cuda_diagnostic
+"$python" -m "$runtime_module" "$mode" "$manifest" &
 child=$!
 trap 'kill -USR1 "$child" 2>/dev/null || true' USR1
 trap 'kill -TERM "$child" 2>/dev/null || true' TERM INT

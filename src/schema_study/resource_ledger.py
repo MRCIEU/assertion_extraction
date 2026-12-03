@@ -73,7 +73,14 @@ class ResourceLedger:
         for key, entry in data["entries"].items():
             require(key == entry["proposal"]["execution_id"], "Corrupt execution identity")
             require(key == digest({k: v for k, v in entry["proposal"].items() if k != "execution_id"}), "Corrupt proposal digest")
-            bind_workload(self.approval, entry["proposal"], self.workload)
+            if entry["proposal"]["matrix_sha256"] == self.approval["matrix_sha256"]:
+                bind_workload(self.approval, entry["proposal"], self.workload)
+            else:
+                historical = data.get("historical_contexts", {}).get(entry["proposal"]["matrix_sha256"])
+                require(historical is not None and key in historical["proposal_hashes"], "Missing historical grant binding")
+                require(digest(entry["proposal"]) == historical["proposal_hashes"][key], "Historical proposal changed")
+                require(digest(historical["approval"]) == historical["approval_sha256"], "Historical approval changed")
+                bind_workload(historical["approval"], entry["proposal"], historical["workload"])
             require(entry["state"] in OPEN | {"settled", "released"}, "Unknown ledger state")
             require(entry["reserved_gpu_seconds"] == entry["proposal"]["gpus"] * entry["proposal"]["walltime_seconds"],
                     "Corrupt reservation")
@@ -87,11 +94,51 @@ class ResourceLedger:
 
     def initialize(self, *, now=None):
         validate_approval(self.approval, now=now)
+        require(self.approval.get("diagnostic_only") is not True, "Diagnostic must amend the existing canonical ledger")
         with self._locked():
             require(not self.path.exists(), "Ledger already exists; never reset project usage")
             self._save({"version": "resource-ledger-v2", "locking_protocol": PROTOCOL, "project_id": self.approval["project_id"],
                         "budget_id": self.approval["budget_id"], "approval_sha256": digest(self.approval),
                         "created_at": now or utc_now(), "entries": {}, "receipts": {}, "events": [], "blocked": []})
+
+    def append_diagnostic_grant(self, approval, profile, workload, snapshot, *, now=None):
+        """Explicit approved amendment, preserving all prior entries and accounting.
+
+        The new grant is diagnostic-only and adds exactly 120 GPU-seconds. It
+        cannot reuse the unspent scientific permission. Never invoked by prep.
+        """
+        validate_approval(approval, now=now)
+        validate_profile(approval, profile)
+        require(approval.get("diagnostic_only") is True and approval.get("additional_approved_gpu_seconds")==120,
+                "Separate diagnostic grant required")
+        require(approval.get("diagnostic_confirmation",{}).get("confirmed") is True
+                and approval["diagnostic_confirmation"].get("evidence"), "Diagnostic confirmation missing")
+        require(approval.get("prior_approval_sha256")==digest(self.approval), "Amendment parent differs")
+        for key in ("project_id","budget_id","ledger_path","max_concurrency"):
+            require(approval[key]==self.approval[key], "Canonical resource scope changed")
+        for key in ("cluster","account","partition"):
+            require(approval["scheduler"][key]==self.approval["scheduler"][key], "Scheduler scope changed")
+        require(approval["total_gpu_seconds"]==self.approval["total_gpu_seconds"]+120, "Incorrect additive budget")
+        require(approval["limits"]==self.approval["limits"], "Historical counters must remain intact")
+        require(approval["max_walltime_seconds"]==120, "Diagnostic walltime exceeds bound")
+        require(digest(workload)==approval["matrix_sha256"] and len(workload["units"])==1
+                and workload["units"][0]["kind"]=="cuda_diagnostic", "Diagnostic-only matrix required")
+        unit=workload["units"][0]
+        require(all(unit[k]==0 for k in COUNTERS) and unit["identity"]["model"]=="none", "Scientific work in diagnostic")
+        with self._locked():
+            data=self._load()
+            self._reconcile(data,snapshot,timestamp(now or utc_now()))
+            require(not data["blocked"] and self._summary(data)["open_allocations"]==0, "Unsettled historical allocations")
+            require("historical_contexts" not in data, "Only one diagnostic amendment is supported")
+            data["historical_contexts"]={self.approval["matrix_sha256"]:{
+                "approval":copy.deepcopy(self.approval),"approval_sha256":digest(self.approval),
+                "workload":copy.deepcopy(self.workload),
+                "proposal_hashes":{k:digest(e["proposal"]) for k,e in data["entries"].items()}}}
+            data["approval_sha256"]=digest(approval)
+            self._event(data,"explicit_diagnostic_grant",prior_approval_sha256=digest(self.approval),
+                        approval_sha256=digest(approval),additional_gpu_seconds=120)
+            self._save(data)
+        return ResourceLedger(self.path,approval,profile,workload)
 
     def _snapshot_check(self, data, snapshot, now):
         require(isinstance(snapshot, dict) and snapshot.get("complete") is True, "Missing scheduler state")

@@ -30,3 +30,5 @@ Stage 4D 的独立资源规划接口见 [统一资源审批、预算和记账](r
 - [Stage 4R 资源锁修复与审批准备](resource_lock_remediation.zh.md)
 
 - [Stage 4S 有界功能 smoke 与授权门槛](stage4s_functional_smoke.zh.md)
+
+- [Stage 4S CUDA 环境与启动器修正](stage4s_cuda_correction.zh.md)
