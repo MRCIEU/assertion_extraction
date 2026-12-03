@@ -22,6 +22,15 @@ def read_bound(ref):
     return json.loads(path.read_text())
 
 
+def profile_resources(profile, mode):
+    """One approved project profile can bind distinct, exact smoke allocations."""
+    if 'resources_by_mode' in profile:
+        require('resources' not in profile, 'Ambiguous scheduler resource profile')
+        require(mode in profile['resources_by_mode'], 'Mode absent from approved resource profile')
+        return profile['resources_by_mode'][mode]
+    return profile['resources']
+
+
 class IntegratedBinding:
     def __init__(self, plan, refs):
         manifest_check(plan, execute=True)
@@ -44,7 +53,7 @@ class IntegratedBinding:
         for key in ('account','partition'):
             require(plan['resources'][key] == self.proposal['scheduler'][key], 'Scheduler scope mismatch')
         # Bind CPU, RAM, QOS and typed GRES to the verified profile, not arbitrary plan values.
-        require(plan['resources'] == self.profile['resources'], 'Full scheduler profile differs')
+        require(plan['resources'] == profile_resources(self.profile, plan['mode']), 'Full scheduler profile differs')
         expected_identity = {'model': identity(refs['model']),
             'tokenizer': identity(refs['tokenizer']['identity']), 'environment': identity(refs['environment']),
             'entity_schema': self.schema['schema_id'], 'predicate_schema': self.schema['predicate_source_sha256'],
@@ -141,6 +150,10 @@ class IntegratedBinding:
         require(training == self.plan['mode'].startswith('lora'), 'Backend mode changed')
         require(self.plan['resources']['gpus'] == 1, 'Neural loading prohibited in CPU preparation')
         require(self.proposal['identity']['adapter'] == 'none' or training, 'SFT evaluation requires a separately approved adapter binding')
+        # Asset hashing/token checks may take time after the one-time claim.
+        # Recheck grant lifetime immediately before the irreversible model load.
+        validate_approval(self.refs['approval'])
+        manifest_check(self.plan, execute=True)
         self.loaded = True
         from schema_study.prepared_qwen import load_verified_model
         model = load_verified_model(self.refs['model'])['model']

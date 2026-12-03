@@ -90,7 +90,7 @@ def load_verified_model(config: dict):
     from transformers import AutoModelForCausalLM
     model = AutoModelForCausalLM.from_pretrained(config["checkpoint_path"], revision=REVISION,
         local_files_only=True, trust_remote_code=False, torch_dtype=torch.bfloat16,
-        use_safetensors=True, device_map=None)
+        use_safetensors=True, device_map=None, attn_implementation="sdpa")
     return {"model": model, "identity": identity, "configuration": dict(config)}
 
 

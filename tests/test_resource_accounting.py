@@ -40,7 +40,8 @@ def fixture(root):
     path = str(root / "shared-ledger.json")
     profile = {"verified": True, "evidence_id": "synthetic-profile", "cluster": "synthetic-cluster",
                "account": "synthetic-account", "partition": "synthetic-partition", "ledger_path": path,
-               "ledger_locking_verified": True, "gpu_tres_key": "gres/gpu", "comment_query_verified": True}
+               "ledger_locking_verified": True, "gpu_tres_key": "gres/gpu", "comment_query_verified": True,
+               "ledger_locking": {"protocol": "posix-lockf-v1", "directory": str(root), "evidence_sha256": "f"*64}}
     approval = {"version": "resource-approval-v1", "approval_id": "synthetic-approval", "project_id": "synthetic-project",
                 "budget_id": "synthetic-unified-budget", "authority": "synthetic-test-only", "statement": "Synthetic fixture, never production",
                 "validity_scope": "synthetic-only", "state": "approved", "valid_from": CREATED, "valid_until": "2030-01-02T00:00:00+00:00",

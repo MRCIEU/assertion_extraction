@@ -159,6 +159,13 @@ def validate_profile(approval, profile):
     require(profile.get("verified") is True and bool(profile.get("evidence_id")), "Scheduler evidence missing")
     probe = approval.get("synthetic_cpu_only") is True and profile.get("synthetic_capability_probe") is True
     require(profile.get("ledger_locking_verified") is True or probe, "Shared filesystem locking unverified")
+    locking = profile.get("ledger_locking", {})
+    require(locking.get("protocol") == "posix-lockf-v1", "Unverified ledger locking protocol")
+    require(Path(locking.get("directory", "")).is_absolute()
+            and Path(locking["directory"]).resolve() == Path(approval["ledger_path"]).resolve().parent,
+            "Ledger outside verified lock directory")
+    require(re.fullmatch(r"[a-f0-9]{64}", locking.get("evidence_sha256", "")) is not None or probe,
+            "Missing cross-node lock evidence identity")
     for key in ("cluster", "account", "partition"):
         require(profile.get(key) == approval["scheduler"][key], f"Scheduler {key} mismatch")
     require(profile.get("ledger_path") == approval["ledger_path"], "All sessions must share one ledger")

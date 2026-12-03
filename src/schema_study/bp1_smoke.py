@@ -87,6 +87,7 @@ def execute_backend(plan, rows, bindings, output: Path):
         metrics.update({"requests":len(rows),"input_tokens":input_tokens,"output_tokens":output_tokens,"generation_seconds":elapsed,"requests_per_second":len(rows)/elapsed,"output_tokens_per_generation_second":output_tokens/elapsed,"format_valid_rate":valid_format/len(rows),"valid_category_prediction_rate":valid_category/len(rows),"batches":batches,"batch_slot_utilisation":len(rows)/(len(batches)*limits["micro_batch_size"]),"prefill_tokens_per_second":None,"decoding_tokens_per_second":None,"prefix_caching":{"status":"not_supported_by_this_transformers_path","measured":False}})
     else:
         from schema_study.production_lora import collate_rows, fit, production_configuration, restore_into_new_model
+        from schema_study.assistant_loss import assistant_position_loss
         # Reuse production prompt/padding masking, rather than a second collator.
         batches = [collate_rows(rows[i:i+limits["micro_batch_size"]]) for i in range(0,len(rows),limits["micro_batch_size"])]
         for batch in batches:
@@ -101,7 +102,7 @@ def execute_backend(plan, rows, bindings, output: Path):
         model.enable_input_require_grads()
         model.train()
         times = []
-        result = fit(model,batches,configuration=configuration,steps=limits["max_steps"],output_dir=output/"checkpoint",fingerprints={"input":plan["manifests"]["task"]["sha256"],"configuration":plan["execution_id"]},step_observer=times.append)
+        result = fit(model,batches,configuration=configuration,steps=limits["max_steps"],output_dir=output/"checkpoint",fingerprints={"input":plan["manifests"]["task"]["sha256"],"configuration":plan["execution_id"]},step_observer=times.append,loss_function=assistant_position_loss)
         # fit already validates writing and reading a finite adapter checkpoint.
         # Restore into the existing base without taking another optimiser step.
         saved = torch.load(output/"checkpoint"/"adapter_checkpoint.pt",map_location="cpu",weights_only=False)

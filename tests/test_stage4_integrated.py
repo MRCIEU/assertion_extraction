@@ -14,6 +14,14 @@ from schema_study.stage4_integrated_execution import integrate,IntegratedBinding
 from test_resource_accounting import fixture,proposal,resign,snapshot,accounting,NOW,CREATED
 
 class IntegrationTests(unittest.TestCase):
+    def test_shared_budget_profile_binds_each_exact_smoke_mode(self):
+        from schema_study.stage4_integrated_execution import profile_resources
+        profile={'resources_by_mode':{'inference_smoke':{'gpus':1,'walltime_seconds':1200},'lora_smoke':{'gpus':1,'walltime_seconds':2700}}}
+        self.assertEqual(profile_resources(profile,'inference_smoke')['walltime_seconds'],1200)
+        self.assertEqual(profile_resources(profile,'lora_smoke')['walltime_seconds'],2700)
+        with self.assertRaises(ValueError):profile_resources(profile,'inference')
+        with self.assertRaises(ValueError):profile_resources(dict(profile,resources={}), 'lora_smoke')
+
     def test_explicit_prompt_revision(self):
         self.assertNotEqual(INSTRUCTIONS,SYSTEM)
         self.assertNotIn(SELECTION_RULE,INSTRUCTIONS)

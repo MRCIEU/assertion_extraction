@@ -750,6 +750,7 @@ def fit(
     score_fn=None,
     stop_after: int | None = None,
     step_observer=None,
+    loss_function=None,
 ) -> dict:
     """Optimise adapter parameters. `steps` is the optimiser-step horizon of this segment."""
     configuration = dict(configuration or production_configuration())
@@ -867,7 +868,7 @@ def fit(
                 position = cursor.index
                 if retain_consumed:
                     consumed.append([int(value) for value in batch["input_ids"].reshape(-1)[:8].tolist()])
-                loss = sequence_loss(model, batch)
+                loss = (loss_function or sequence_loss)(model, batch)
                 if not torch.isfinite(loss):
                     raise RuntimeError("Loss is not finite.")
                 (loss / accumulate).backward()

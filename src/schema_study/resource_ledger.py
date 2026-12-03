@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import copy
-import fcntl
 import hashlib
 import json
 import os
@@ -14,6 +13,7 @@ from pathlib import Path
 from schema_study.resource_contract import (COUNTERS, ResourceError, bind_workload, digest, require, timestamp,
                                            utc_now, validate_approval, validate_profile, validate_proposal)
 from schema_study.slurm_accounting import allocated_cost
+from schema_study.ledger_lock import ledger_lock, PROTOCOL
 
 OPEN = {"reserved", "submitting", "pending", "running", "accounting_wait"}
 
@@ -38,14 +38,8 @@ class ResourceLedger:
     @contextmanager
     def _locked(self):
         require(self.path.parent.is_dir(), "Ledger directory missing; initialise explicitly")
-        # Lock file inode is permanent: unlinking it would allow two independent locks.
-        with self.path.with_suffix(self.path.suffix + ".lock").open("a+") as lock:
-            os.chmod(lock.name, 0o600)
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(lock, fcntl.LOCK_UN)
+        with ledger_lock(self.path.with_suffix(self.path.suffix + ".lock")):
+            yield
 
     def _save(self, data):
         descriptor, name = tempfile.mkstemp(prefix=self.path.name + ".", dir=self.path.parent)
@@ -70,7 +64,8 @@ class ResourceLedger:
             data = json.loads(self.path.read_text())
         except (OSError, ValueError) as exc:
             raise ResourceError("Ledger missing/unreadable; do not recreate or submit") from exc
-        require(data.get("version") == "resource-ledger-v1", "Invalid ledger version")
+        require(data.get("version") == "resource-ledger-v2" and data.get("locking_protocol") == PROTOCOL,
+                "Invalid ledger version/protocol; explicit migration required")
         require(data.get("approval_sha256") == digest(self.approval), "Approval changed; explicit migration required")
         require(data.get("project_id") == self.approval["project_id"] and data.get("budget_id") == self.approval["budget_id"],
                 "Wrong project budget")
@@ -94,7 +89,7 @@ class ResourceLedger:
         validate_approval(self.approval, now=now)
         with self._locked():
             require(not self.path.exists(), "Ledger already exists; never reset project usage")
-            self._save({"version": "resource-ledger-v1", "project_id": self.approval["project_id"],
+            self._save({"version": "resource-ledger-v2", "locking_protocol": PROTOCOL, "project_id": self.approval["project_id"],
                         "budget_id": self.approval["budget_id"], "approval_sha256": digest(self.approval),
                         "created_at": now or utc_now(), "entries": {}, "receipts": {}, "events": [], "blocked": []})
 
@@ -269,6 +264,7 @@ class ResourceLedger:
                 require(limits.get(c_key) == expected, "C workload bound differs: " + c_key)
             require(not entry.get("execution_manifest_sha256") or entry["execution_manifest_sha256"] == manifest_hash, "Cannot replace a bound manifest")
             entry["execution_manifest_sha256"] = manifest_hash
+            entry["execution_expires_at"] = manifest["expires_at"]
             self._event(data, "bind_execution_manifest", execution_id=execution_id, sha256=manifest_hash)
             self._save(data)
             return manifest_hash
@@ -285,6 +281,7 @@ class ResourceLedger:
             entry = data["entries"].get(execution_id)
             require(entry is not None and entry["state"] == "running" and entry["job_id"] == job_id, "Existing running reservation required")
             require(entry.get("execution_manifest_sha256") == manifest_sha256, "Execution manifest changed")
+            require(timestamp(now or utc_now()) < timestamp(entry.get("execution_expires_at")), "Execution grant expired")
             require(not entry.get("runtime_claimed"), "Runtime already started; no automatic restart")
             entry["runtime_claimed"] = True
             self._event(data, "runtime_claim", execution_id=execution_id, job_id=job_id)
