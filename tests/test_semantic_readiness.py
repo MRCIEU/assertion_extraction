@@ -118,7 +118,8 @@ class QCTests(unittest.TestCase):
         keys=[p['decomposition_key'] for p in population[:40]]
         receipt={'protocol_hash':stable_hash(QC_PROTOCOL),'population_hash':stable_hash(sorted((p['decomposition_key'],stable_hash(p)) for p in population)),
                  'source_only':True,'reviewer':'synthetic','sample_review_passed':True,'systematic_failure':False,
-                 'preselected_decomposition_keys':keys,'reviewed_decomposition_keys':keys}
+                 'preselected_decomposition_keys':keys,'reviewed_decomposition_keys':keys,
+                 'preselected_count':40,'preselected_keys_hash':stable_hash(sorted(keys))}
         return population,receipt
     def test_small_source_review_does_not_use_performance(self):
         cs=candidates();before=select_source_review(cs)
@@ -134,6 +135,13 @@ class QCTests(unittest.TestCase):
     def test_incomplete_review_sample_rejected(self):
         pop,r=self.population();r['reviewed_decomposition_keys']=r['reviewed_decomposition_keys'][:-1]
         with self.assertRaises(ValueError):freeze_after_sampled_qc(pop,receipt=r)
+    def test_availability_shortfall_does_not_force_unbounded_replacement_review(self):
+        pop,r=self.population();keys=r['preselected_decomposition_keys'][:20]
+        r.update(preselected_decomposition_keys=keys,reviewed_decomposition_keys=keys,preselected_count=20,preselected_keys_hash=stable_hash(sorted(keys)))
+        with self.assertRaises(ValueError):freeze_after_sampled_qc(pop,receipt=r)
+        r['source_availability_shortfall_reason']='Synthetic example: only 20 complete findings in the fixed review source frame'
+        result=freeze_after_sampled_qc(pop,receipt=r)
+        self.assertEqual(sum(x['review']['individually_human_reviewed'] for x in result),20)
 
 
 class SanityTests(unittest.TestCase):

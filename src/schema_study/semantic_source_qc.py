@@ -61,8 +61,12 @@ def freeze_after_sampled_qc(parsed_population,*,receipt):
     if not receipt.get('reviewer') or receipt.get('source_only') is not True or receipt.get('sample_review_passed') is not True or receipt.get('systematic_failure') is not False:
         raise ValueError('Accepted source-only sampled review required')
     expected=set(receipt.get('preselected_decomposition_keys',[]));reviewed=set(receipt.get('reviewed_decomposition_keys',[]))
-    if not expected or expected!=reviewed or not expected<=set(keys) or len(expected)!=min(40,len(keys)):
+    if not expected or expected!=reviewed or not expected<=set(keys) or len(expected)>40:
         raise ValueError('Incomplete pre-specified QC sample')
+    if receipt.get('preselected_count')!=len(expected) or receipt.get('preselected_keys_hash')!=stable_hash(sorted(expected)):
+        raise ValueError('Pre-specified sample manifest differs')
+    if len(expected)<min(40,len(keys)) and not receipt.get('source_availability_shortfall_reason'):
+        raise ValueError('Document unavailable source cases; do not silently shrink or auto-expand review')
     result=[]
     for p in parsed_population:
         individual=p['decomposition_key'] in reviewed
