@@ -749,6 +749,7 @@ def fit(
     fresh: nn.Module | None = None,
     score_fn=None,
     stop_after: int | None = None,
+    step_observer=None,
 ) -> dict:
     """Optimise adapter parameters. `steps` is the optimiser-step horizon of this segment."""
     configuration = dict(configuration or production_configuration())
@@ -850,6 +851,9 @@ def fit(
             stop["requested"] = _agree(bool(stop["requested"] or (stop_after is not None and step >= stop_after)), device)
             if stop["requested"]:
                 break
+            if step_observer is not None and device.type == "cuda":
+                torch.cuda.synchronize(device)
+            step_started = time.perf_counter()
             learning_rate = learning_rate_at_step(step, total, float(configuration["learning_rate"]), float(configuration["warmup_ratio"]))
             for group in optimizer.param_groups:
                 group["lr"] = learning_rate
@@ -877,6 +881,10 @@ def fit(
             else:
                 torch.nn.utils.clip_grad_norm_(trainable, 1.0)
             optimizer.step()
+            if step_observer is not None:
+                if device.type == "cuda":
+                    torch.cuda.synchronize(device)
+                step_observer(time.perf_counter() - step_started)
             losses.append(accumulated / accumulate)
             step += 1
             publish_heartbeat = _agree(output_dir is not None and time.time() - last_heartbeat >= 180, device, source_rank=0)
