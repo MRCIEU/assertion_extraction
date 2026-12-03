@@ -226,6 +226,7 @@ def execute_wave(binding, rows, output, *, allocation_deadline):
     """Single production entry, called by bp1_runtime inside an existing claim."""
     require(all(getattr(binding,k,False) for k in ('claimed','assets_validated','allocation_validated','task_validated')), 'Mandatory execution gates incomplete')
     require(not binding.loaded, 'Model already loaded')
+    require(Path(output).resolve() == Path(binding.proposal['output_destination']).resolve(), 'Output differs from the approved resource destination')
     spec = validate_wave(binding, binding.production_wave, rows)
     from schema_study.bp1_execution import manifest_check
     from schema_study.resource_contract import validate_approval

@@ -1,4 +1,5 @@
 """Exact paired output acceptance; performance and numerical diagnostics stay separate."""
+import math
 from schema_study.resource_contract import digest, require
 
 MODES = ('uncached_b1', 'uncached_b2', 'prefix_b1')
@@ -38,7 +39,7 @@ def compare_pairs(reference, candidate, *, expected_ids, mode, identity, measure
         changed = [k for k in EXACT if a[k] != b[k]]
         if changed:
             differences.append({'request_id': a['request_id'], 'fields': changed})
-    measured = all(measurements.get(k) is not None for k in
+    measured = all(type(measurements.get(k)) in (int,float) and math.isfinite(measurements[k]) and measurements[k] >= 0 for k in
                    ('reference_runtime_seconds','candidate_runtime_seconds',
                     'reference_peak_allocated_bytes','candidate_peak_allocated_bytes',
                     'prefix_build_seconds','cache_copy_seconds'))

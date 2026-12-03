@@ -105,6 +105,9 @@ class ProductionTests(unittest.TestCase):
     def test_missing_gates_never_reaches_neural_import(self):
         b,s,rows=fixture()
         with self.assertRaises(ResourceError):execute_wave(b,rows,'/unused',allocation_deadline=0)
+        for flag in ('claimed','assets_validated','allocation_validated','task_validated'):setattr(b,flag,True)
+        b.loaded=False;b.proposal['output_destination']='/synthetic/approved'
+        with self.assertRaises(ResourceError):execute_wave(b,rows,'/unapproved',allocation_deadline=0)
 
     def test_one_model_load_per_claimed_allocation(self):
         from schema_study.stage4_integrated_execution import IntegratedBinding
@@ -164,9 +167,9 @@ class PackingTests(unittest.TestCase):
     def units(self):
         _,s,_=fixture();units=[];measure={}
         for i in range(4):
-            u={'planned_unit_id':str(i),'execution_identity':s['execution_identity'],'token_sequence_identity':'synthetic',
+            u={'planned_unit_id':str(i),'execution_identity':s['execution_identity'],'token_sequence_identity':'synthetic','mode':'prefix_b1',
                'request_ids':[str(i)],'prefix_group':'synthetic-prefix'}
-            units.append(u);measure[str(i)]={'accepted':True,'evidence_sha256':'synthetic-evidence','execution_identity':u['execution_identity'],
+            units.append(u);measure[str(i)]={'accepted':True,'mode':'prefix_b1','evidence_sha256':'synthetic-evidence','execution_identity':u['execution_identity'],
                 'token_sequence_identity':'synthetic','load_seconds':20,'generation_seconds':15,'publication_seconds':1,'prefix_build_seconds':5,'cache_copy_seconds':1}
         return units,measure
 
@@ -188,6 +191,8 @@ class PackingTests(unittest.TestCase):
         m['2']['execution_identity']=u[2]['execution_identity']
         r=pack_waves(u,m,allocation_limit_seconds=180,planning_margin=1,stop_margin_seconds=60)
         self.assertEqual(len(r['waves']),3)
+        m['0']['mode']='uncached_b1'
+        with self.assertRaises(ResourceError):pack_waves(u,m,allocation_limit_seconds=180,planning_margin=1,stop_margin_seconds=60)
 
 
 class ReadinessTests(unittest.TestCase):
