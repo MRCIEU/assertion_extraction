@@ -262,24 +262,26 @@ def load_runtime(condition,configuration,paths,gate,*,training=False,adapter=Non
 
 
 def _save_checkpoint(root,header,model,optimizer,scheduler,group,torch):
-    root=Path(root);root.mkdir(parents=True,exist_ok=True);dest=root/('step-%08d'%header['step'])
-    if dest.exists():raise ValueError('Refusing to overwrite an accepted checkpoint')
-    tmp=Path(tempfile.mkdtemp(prefix='.checkpoint-',dir=root))
-    try:
-        if group=='B':model.save_pretrained(tmp/'adapter',safe_serialization=True)
-        else:torch.save(model.state_dict(),tmp/'model.pt')
-        torch.save({'optimizer':optimizer.state_dict(),'scheduler':scheduler.state_dict(),'rng':_capture_rng(torch)},tmp/'training_state.pt')
-        atomic_json(tmp/'header.json',header)
-        atomic_json(tmp/'files.json',{str(p.relative_to(tmp)):_file_hash(p) for p in sorted(tmp.rglob('*')) if p.is_file()})
-        os.replace(tmp,dest)
-        atomic_json(root/'last.json',{'path':str(dest),'header':header})
-    except BaseException:
-        # Preserve partial artefacts for diagnosis, never promote them as accepted.
-        raise
-    return dest
+    from schema_study.checkpoint_retention import publish
+    def writer(pending):
+        if group=='B':model.save_pretrained(pending/'adapter',safe_serialization=True)
+        else:torch.save(model.state_dict(),pending/'model.pt')
+        torch.save({'optimizer':optimizer.state_dict(),'scheduler':scheduler.state_dict(),'rng':_capture_rng(torch)},pending/'training_state.pt')
+    # Publication adds COMPLETE and the established lock; no cleanup is invoked.
+    return publish(root,header,writer)
 
 
 def _load_checkpoint(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch):
+    from contextlib import nullcontext
+    from schema_study.checkpoint_retention import checkpoint_reader
+    path=Path(path)
+    if (path/'FINAL_MODEL.json').exists():raise ValueError('Final inference export has no training recovery state')
+    context=checkpoint_reader(path,binding) if (path/'COMPLETE').exists() else nullcontext()
+    with context:
+        return _load_checkpoint_unlocked(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch)
+
+
+def _load_checkpoint_unlocked(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch):
     path=Path(path);_verify_checkpoint(path)
     header=json.loads((path/'header.json').read_text());validate_checkpoint_header(header,binding,total_steps,order_hash)
     if group=='B':
@@ -301,7 +303,14 @@ def _file_hash(path):
 
 
 def _verify_checkpoint(path):
-    path=Path(path);files=json.loads((path/'files.json').read_text())
+    path=Path(path)
+    if (path/'FINAL_MODEL.json').exists():
+        from schema_study.checkpoint_retention import inspect_final
+        inspect_final(path);return
+    if (path/'COMPLETE').exists():
+        from schema_study.checkpoint_retention import inspect
+        inspect(path);return
+    files=json.loads((path/'files.json').read_text())
     for name,expected in files.items():
         candidate=(path/name).resolve()
         if not candidate.is_relative_to(path.resolve()) or _file_hash(candidate)!=expected:
@@ -383,6 +392,9 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
                     _save_checkpoint(root/'checkpoints',checkpoint_header(binding,step,epoch,cursor,total_steps,order_hash,best_score=best,best_step=best_step,best_checkpoint=best_checkpoint),model,optimizer,scheduler,group,torch)
             if group=='C':
                 score=_encoder_dev_score(model,tokenizer,dev_rows,configuration,gate,condition)
+                with (root/'development_metrics.jsonl').open('a') as metrics:
+                    metrics.write(canonical({'binding':binding,'epoch':epoch+1,'global_step':step,'split':'biored/dev','metric':'positive_predicate_micro_f1','score':score,'previous_best':best})+'\n')
+                    metrics.flush();os.fsync(metrics.fileno())
                 if best is None or score>best:
                     best,best_step=score,step
                     best_checkpoint=str((root/'checkpoints'/('step-%08d'%step)).resolve())
@@ -413,12 +425,24 @@ def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition):
 
 
 def evaluate(condition,configuration,paths,examples,output,gate,*,data_identity,checkpoint=None,resume=None):
+    from contextlib import nullcontext
+    from schema_study.checkpoint_retention import checkpoint_reader
+    p=Path(checkpoint) if checkpoint else None
+    context=checkpoint_reader(p) if p and (p/'COMPLETE').exists() and not (p/'FINAL_MODEL.json').exists() else nullcontext()
+    with context:
+        return _evaluate_unlocked(condition,configuration,paths,examples,output,gate,data_identity=data_identity,checkpoint=checkpoint,resume=resume)
+
+
+def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data_identity,checkpoint=None,resume=None):
     group=configuration['scientific']['group'];validate_configuration(configuration,group,executing=True)
     if group in ('B','C') and checkpoint is None:raise ValueError('Supervised evaluation requires selected checkpoint')
     binding=condition_identity(condition,configuration,data_identity)
     if checkpoint is not None:
         _verify_checkpoint(checkpoint)
-        header=json.loads((Path(checkpoint)/'header.json').read_text())
+        if (Path(checkpoint)/'FINAL_MODEL.json').exists():
+            from schema_study.checkpoint_retention import inspect_final
+            header=inspect_final(checkpoint)['source_header']
+        else:header=json.loads((Path(checkpoint)/'header.json').read_text())
         if header['binding']!=binding:raise ValueError('Evaluation checkpoint binding differs')
     model,tokenizer=load_runtime(condition,configuration,paths,gate,adapter=Path(checkpoint)/'adapter' if group=='B' else None)
     import torch

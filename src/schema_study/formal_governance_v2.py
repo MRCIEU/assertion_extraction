@@ -463,6 +463,24 @@ def verify_checkpoint_receipts(spec, condition, configuration):
         return
     require(isinstance(path_value, (str, Path)) and Path(path_value).is_absolute(), 'Absolute checkpoint path required')
     root = Path(path_value).resolve()
+    if mode == 'evaluate' and (root/'FINAL_MODEL.json').exists():
+        from schema_study.checkpoint_retention import inspect_final
+        require(isinstance(reference,dict) and Path(reference.get('path','')).resolve()==root/'FINAL_MODEL.json',
+                'Final export requires an exact approved manifest reference')
+        final=read_bound(reference)
+        require(inspect_final(root)==final and final.get('synthetic') is False, 'Final export bytes differ or are synthetic')
+        from schema_study.formal_tracks_v2 import condition_identity
+        expected=condition_identity(condition,configuration,spec['data_identity'])
+        require(final['binding']==expected, 'Final export condition differs')
+        acceptance=read_bound(spec.get('final_acceptance_ref'))
+        require(acceptance.get('status')=='PASSED' and acceptance.get('synthetic') is False
+                and acceptance.get('fresh_process') is True and acceptance.get('binding')==expected
+                and acceptance.get('final_manifest_ref')==reference, 'Final model readback not accepted')
+        completion=read_bound(spec.get('completion_ref'))
+        require(completion.get('status')=='completed' and completion.get('binding')==expected
+                and Path(completion['selected_checkpoint']).resolve()==Path(final['source_checkpoint']).resolve(),
+                'Final model differs from completed training selection')
+        return
     require(isinstance(reference, dict) and Path(reference.get('path', '')).resolve() == root/'files.json',
             'Checkpoint receipt does not bind this exact checkpoint directory')
     files = read_bound(reference)
@@ -474,6 +492,7 @@ def verify_checkpoint_receipts(spec, condition, configuration):
                 and isinstance(value, str) and HEX64.fullmatch(value), 'Unsafe checkpoint manifest entry')
     require(file_hash(root/'header.json') == files['header.json'], 'Checkpoint header differs from approved manifest')
     header = json.loads((root/'header.json').read_text())
+    require(header.get('synthetic',False) is False, 'Synthetic checkpoint cannot enter formal execution')
     from schema_study.formal_tracks_v2 import condition_identity
     expected = condition_identity(condition, configuration, spec['data_identity'])
     require(header.get('format') == 'formal-three-track-checkpoint-v2' and header.get('binding') == expected
@@ -533,8 +552,12 @@ def formal_runtime_context(manifest_path):
     """
     path = Path(manifest_path); plan = json.loads(path.read_text())
     require(plan.get('executable') is True and plan.get('formal_contract') == VERSION, 'Formal execution disabled')
+    from schema_study.storage_readiness import require_runtime_storage
+    require_runtime_storage(plan.get('storage_binding'))
     refs = {name: read_bound(ref) for name, ref in plan['formal_refs'].items()}
     validate_formal_binding(plan, refs)
+    require(plan['storage_binding']['envelope_ref']==refs['approval'].get('storage_envelope_ref'),
+            'Storage envelope is not bound by the canonical formal approval')
     refs['_manifest_refs'] = plan['formal_refs']; refs['_formal_binding'] = plan['formal_binding']
     require(Path(sys.executable).absolute() == Path(plan['python']).absolute(), 'Wrong Python executable')
     repository = Path(plan['repository']).resolve()

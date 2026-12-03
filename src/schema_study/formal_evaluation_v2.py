@@ -342,8 +342,12 @@ def read_predictions(path):
     if not path.is_dir():
         yield from read_jsonl(path)
         return
+    if (path / "PACKED_PREDICTIONS.json").exists():
+        from schema_study.prediction_storage import iter_packed
+        yield from iter_packed(path)
+        return
     for file in sorted(path.glob("*.json")):
-        if file.name == "identity.json":
+        if file.name in {"identity.json", "completion.json", "prediction_snapshot.json", "resume_provenance.json"}:
             continue
         value = json.loads(file.read_text())
         if not isinstance(value, dict):
