@@ -57,7 +57,8 @@ class FitControlTests(unittest.TestCase):
         def package(model,optimizer,step,position,configuration,fingerprints,best):
             return {'step':step,'position':position,'configuration':configuration,'optimizer':{},'best':best}
         def publish(directory,package):
-            directory.mkdir(parents=True,exist_ok=True);p=directory/'synthetic-state.json';p.write_text('synthetic only')
+            self.assertTrue(directory.is_dir())
+            p=directory/'synthetic-state.json';p.write_text('synthetic only')
             published.append(package['step']);return p
         def loss(model,batch):seen.append(batch['index']);return Scalar()
         namespace={'math':math,'Path':Path,'time':time,'signal':SimpleNamespace(SIGUSR1=10,getsignal=lambda n:None,signal=lambda *a:None),

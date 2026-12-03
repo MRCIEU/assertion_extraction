@@ -756,6 +756,8 @@ def fit(
 ) -> dict:
     """Optimise adapter parameters. `steps` is the optimiser-step horizon of this segment."""
     configuration = dict(configuration or production_configuration())
+    if output_dir is not None:
+        output_dir.mkdir(parents=True, exist_ok=True)
     publish_checkpoint = checkpoint_sink or save_checkpoint
     last_published_path = None
     last_published_step = None
