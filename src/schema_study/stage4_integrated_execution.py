@@ -26,6 +26,7 @@ class IntegratedBinding:
     def __init__(self, plan, refs):
         manifest_check(plan, execute=True)
         self.plan, self.refs = plan, refs
+        require(plan["git_executable"] == refs["environment"]["scheduler_executables"]["git"], "Git executable differs from environment")
         self.task = refs['task']
         require(self.task.get('version') == 'integrated-task-v1', 'Integrated task contract absent')
         require(self.task.get('accepted') is True, 'Task preparation not accepted')

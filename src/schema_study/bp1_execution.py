@@ -45,6 +45,7 @@ def manifest_check(plan: dict, *, execute=False):
     require(type(plan.get("executable")) is bool, "Explicit execution state required")
     if execute:
         require(plan["executable"] is True and plan.get("synthetic") is False, "Execution is disabled")
+        require(Path(plan.get("git_executable", "")).is_absolute(), "Explicit Git executable required")
         require(re.fullmatch(r"[0-9a-f]{40}", plan.get("repository_commit", "")), "Pinned commit required")
         require(plan.get("reservation_id") and plan.get("execution_id"), "Stage 4D identities required")
         expiry = dt.datetime.fromisoformat(plan["expires_at"])
@@ -129,9 +130,9 @@ def allocation_check(plan: dict, job: dict, env: dict, devices: list[dict]):
 
 def file_checks(plan: dict, repository: Path):
     require(repository.is_absolute(), "Absolute repository required")
-    head = subprocess.check_output(["git", "-C", str(repository), "rev-parse", "HEAD"], text=True).strip()
+    head = subprocess.check_output([plan.get("git_executable", "git"), "-C", str(repository), "rev-parse", "HEAD"], text=True).strip()
     require(head == plan["repository_commit"], "Repository commit mismatch")
-    status = subprocess.check_output(["git", "-C", str(repository), "status", "--porcelain", "--untracked-files=all"], text=True)
+    status = subprocess.check_output([plan.get("git_executable", "git"), "-C", str(repository), "status", "--porcelain", "--untracked-files=all"], text=True)
     require(not status, "Repository must be clean")
     refs = {}
     for key in REFS:

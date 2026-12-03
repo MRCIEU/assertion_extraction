@@ -30,7 +30,7 @@ B、C 自动合并。D、E 仅在 `docs/README.md` 索引追加处冲突；三�
 
 `stage4_integrated_execution.integrate(plan, refs)` 组合 A/B/C/D。初始化不导入模型。依次要求：已批准资源合同与完整身份、原子领取既有 reservation、离线资产/环境核验、真实分配核验、精确 token/assistant 边界与有界工作量核验，最后才能调用 B 的离线模型加载器。直接跳过任何状态均失败关闭。
 
-`integrated-task-v1` 必须提供 accepted、population_id、prompt_version、conditions，以及 schema、rows、resource_profile、resource_workload、resource_proposal 的绝对路径和 SHA-256。训练还必须提供精确 presentation_request_ids。输入清单、profile、账本和结果都置于获批外部存储。环境 manifest 必须绑定 versions 与 scheduler_executables；clean shell 不依赖登录 shell 的 PATH。
+`integrated-task-v1` 必须提供 accepted、population_id、prompt_version、conditions，以及 schema、rows、resource_profile、resource_workload、resource_proposal 的绝对路径和 SHA-256。训练还必须提供精确 presentation_request_ids。输入清单、profile、账本和结果都置于获批外部存储。环境 manifest 必须绑定 versions 与 scheduler_executables（含 Git）；plan 还须绑定 git_executable。clean shell 不依赖登录 shell 的 PATH。
 
 未来 `submit` 仅按一个事务执行：验证审批 → reserve → 绑定磁盘 manifest → 持久 submission intent → 一次 sbatch（唯一 comment）→ job ID 绑定。超时、错误或不明确响应保留 reservation，必须通过 queue/sacct 恢复，不重试、不重排、不升级分配。terminal reconciliation 是显式操作。准备阶段不调用 GPU 提交函数。
 
