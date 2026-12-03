@@ -30,7 +30,9 @@ BC8 与 BioRED 不共享文档，跨数据集差值只作描述性 generalisatio
 
 `generate_report(matrix, evaluations, schema, output, ...)` 生成十个正式章节对应的 JSON、CSV、独立 SVG，以及 per-class、specificity 和中文报告结构。章节覆盖数据统计、A/B/C 完整结果、共同空间、跨数据集、粒度交互、错误分解、实际资源消耗、完整性与有效性。无真实结果时显示 awaiting formal results，不生成性能值或结论。`resource_records` 必须有实际 accounting_unit 与来源，不把 MIG-instance 时间私自折算成 physical GPU 时间。
 
-正式结果进入报告须有 `accepted=true`、`synthetic=false`，并关联 `formal_result_provenance`：purpose=`formal_execution`，protocol_sha256、dataset_sha256、execution_receipt_sha256。正式 execution acceptance 负责验证这些回执的内容及授权；报告端再核对协议、schema、group/condition 和粒度绑定。Profiling 或历史记录不能充当正式结果。仅当 A/B/C 全矩阵在 BioRED test 与 BC8 的执行总体完整时，阶段报告才标记完成。
+正式结果进入报告须有 `accepted=true`、`synthetic=false`，并关联 `formal_result_provenance`：purpose=`formal_execution`，protocol_sha256、dataset_sha256、execution_receipt_sha256。正式 execution acceptance 负责验证这些回执的内容及授权；报告端再核对协议、schema、group/condition 和粒度绑定。Profiling 或历史记录不能充当正式结果。
+
+WP-F1P 明确取代旧版“所有72条件完成后才允许科学阶段报告”的限制。`formal_wave_planning.reporting_snapshot` 分别给出技术进度、Wave1 matched native-schema、Wave1–2 main axes、full factorial 四个状态。完整三组矩阵始终保留；单个已完成 corpus 可展示其已验收结果和已具备的预定配对，不能称为完整 matched 双语料波次。B/C 还要求 accepted selected checkpoint 和完整 final dev 报告；C 十轮开发选择另计。使用 `generate_report(..., planning_plan=..., reporting_receipts=..., checkpoint_receipts=...)` 生成范围明确的阶段报告；完整 Project1 报告仍要求全部 prescribed evaluations 与语义交付物。24小时只是生成进度快照的时间点，不承诺完成条件数，也不创建后台自动任务。完整接口见 `formal_wave_planning.zh.md`。
 
 `execution_complete` 与 `complete_and_valid` 分开：前者要求每个预期样本恰有一条可识别结果，且没有额外/畸形记录、重复、身份错配、missing 或运行失败；已执行生成产生的解析错误、schema 错误和长度终止属于科学观察结果，保留在分母并计入 `model_invalid_fraction`，不会阻止已完整执行实验的阶段报告。后者仅表示模型输出全部合法，是输出质量诊断而非报告完成门槛。运行中断不得伪装为长度终止；执行器须使用 runtime_failure/execution_failure。
 
