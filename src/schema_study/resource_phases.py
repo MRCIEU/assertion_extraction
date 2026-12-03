@@ -32,7 +32,12 @@ def validate_phase(data, approval, profile, workload, *, now):
     require(approval.get('phase_authorisation') == 'explicit_new_execution_phase', 'Explicit new phase approval absent')
     require(approval['max_concurrency']<=project['max_concurrency'],'Phase concurrency exceeds project')
     if 'permitted_profile_sha256' in project:
-        require(approval['scheduler']['profile_sha256'] in project['permitted_profile_sha256'],'Profile outside project amendment')
+        from schema_study.work_package_authority import delegated_profile_permitted
+        require(approval['scheduler']['profile_sha256'] in project['permitted_profile_sha256']
+                or delegated_profile_permitted(data,approval,profile,now=now),'Profile outside project amendment')
+    if approval.get('delegated_work_package'):
+        from schema_study.work_package_authority import validate_authority
+        validate_authority(data,approval,now=now)
     old=next(iter(data['phases'].values()))
     require(approval['scheduler']['cluster'] == old['approval']['scheduler']['cluster']
             and profile.get('user') == old['profile'].get('user'), 'Unsupported accounting cluster/user change')

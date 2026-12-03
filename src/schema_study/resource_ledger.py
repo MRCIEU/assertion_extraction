@@ -377,7 +377,10 @@ class ResourceLedger:
             require(set(unit_ids)<=set(known), 'Unknown requested work')
             return {uid:copy.deepcopy(accepted[scientific_key(known[uid])]) for uid in unit_ids if scientific_key(known[uid]) in accepted}
 
-    def _attempt_check(self, data, proposal):
+    def _attempt_check(self, data, proposal, *, now=None):
+        if self.approval.get('delegated_work_package'):
+            from schema_study.work_package_authority import validate_derived_attempt
+            validate_derived_attempt(data,self.approval,self.profile,self.workload,proposal,now=now)
         from schema_study.resource_phases import scientific_key, frozen_retry_key, validate_project
         attempt={k:proposal.get(k) for k in ('attempt_id','execution_id','retry_of')}
         require(attempt in self.approval.get('execution_attempts',[]), 'Exact execution attempt not explicitly approved')
@@ -430,7 +433,7 @@ class ResourceLedger:
                 from schema_study.resource_phases import validate_project
                 validate_project(effective_project(data),self.approval,now=now or utc_now())
                 require(timestamp(now or utc_now())+proposal['walltime_seconds']<=timestamp(effective_project(data)['valid_until']), 'Allocation exceeds project approval lifetime')
-                self._attempt_check(data,proposal)
+                self._attempt_check(data,proposal,now=now or utc_now())
             else:
                 claimed = {u for e in data['entries'].values() if e['state']!='released' for u in e['proposal']['unit_ids']}
                 require(not claimed.intersection(proposal['unit_ids']), 'Work already claimed; retries need separate explicit approval')
