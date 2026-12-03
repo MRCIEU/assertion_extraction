@@ -21,7 +21,11 @@ class AssistantLossTests(unittest.TestCase):
                 positions=kwargs['logits_to_keep'];calls.append(positions.tolist())
                 return SimpleNamespace(logits=selected[:,positions,:])
             expected=F.cross_entropy(dense[:,:-1,:].float().reshape(-1,17),labels[:,1:].reshape(-1),ignore_index=-100)
-            actual=assistant_position_loss(tensor_fixture,batch)
+            observations=[]
+            actual=assistant_position_loss(tensor_fixture,batch,observer=observations.append)
+            self.assertEqual(observations[0]["selected_positions"],6)
+            self.assertEqual(observations[0]["supervised_tokens"],7)
+            self.assertFalse(observations[0]["dense_logits_fallback"])
             torch.testing.assert_close(actual,expected)
             expected.backward();actual.backward();torch.testing.assert_close(dense.grad,selected.grad)
             self.assertEqual(calls,[[2,3,4,5,6,7]])

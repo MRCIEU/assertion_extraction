@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 
 from schema_study.model_preparation import MODEL_ID, REVISION, digest_json, external_directory, verify_snapshot
 
@@ -84,14 +85,19 @@ def load_verified_model(config: dict):
     Stage 4B never calls this function. No device map, quantisation or remote
     code can be supplied through this interface. All files are re-hashed first.
     """
+    verify_started = time.perf_counter()
     identity = verified_identity(config, tokenizer_only=False)
+    verify_seconds = time.perf_counter()-verify_started
     offline_environment()
     import torch
     from transformers import AutoModelForCausalLM
+    load_started = time.perf_counter()
     model = AutoModelForCausalLM.from_pretrained(config["checkpoint_path"], revision=REVISION,
         local_files_only=True, trust_remote_code=False, torch_dtype=torch.bfloat16,
         use_safetensors=True, device_map=None, attn_implementation="sdpa")
-    return {"model": model, "identity": identity, "configuration": dict(config)}
+    return {"model": model, "identity": identity, "configuration": dict(config),
+            "timing":{"checkpoint_verification_seconds":verify_seconds,
+                      "from_pretrained_seconds":time.perf_counter()-load_started}}
 
 
 def validate_messages(messages: list[dict]) -> None:

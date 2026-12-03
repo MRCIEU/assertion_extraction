@@ -1,5 +1,7 @@
 # Stage 5I：生产接口集成与实测准备
 
+本页保留首轮交付记录。后续账本实现、Stage 4S 修正合并和六步合并 profiling 提案，以[续接说明](resource_phase_continuity.zh.md)为准。
+
 当前为 PARTIAL INTEGRATION READY — AWAITING FINAL STAGE 4S。本阶段不运行神经模型、不提交 GPU、不创建资源预留。正式推理、训练及优化模式仍需独立授权。
 
 完整合并共同基线 `9628b3ebfd02000ca0fa5a542fb9a0f39caa29bc` 上的 Stage 4P `809f4851bbe172a8415cd143e6eb90b967c7acc5` 和 Stage 5A `84d481fbb94a7b84e1a7a356381d39fc68f2d81b` 历史。两次合并无冲突。原分支不改动。Stage 4S 已知 `b6b1908c5c19b595abc51b46c0aafeeca6ed3318` 只作差异审阅，不作为最终修正或实测结果合并。

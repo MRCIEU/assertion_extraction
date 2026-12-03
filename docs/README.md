@@ -31,3 +31,7 @@ Stage 4D 的独立资源规划接口见 [统一资源审批、预算和记账](r
 - [Stage 5A 正式训练、checkpoint 和评估执行准备](formal_execution_preparation.zh.md)
 
 - [Stage 5I：生产集成与实测准备](production_integration.zh.md)
+
+- [Stage 4S 有界功能 smoke 与授权门槛](stage4s_functional_smoke.zh.md)
+
+- [Stage 5I 续接：多阶段资源连续性与最终整合](resource_phase_continuity.zh.md)

@@ -49,7 +49,7 @@ class PhaseTests(unittest.TestCase):
     def phase(self,name,index,*,retry=(),wall=180,ceiling=500):
         a=copy.deepcopy(self.a);a.update(approval_id=name,budget_id=name,total_gpu_seconds=ceiling,max_walltime_seconds=3900,
             valid_until=self.project['valid_until'],phase_authorisation='explicit_new_execution_phase',project_approval_sha256=digest(self.project))
-        q=proposal(a,self.w,index,wall);q.update(attempt_id='attempt-'+name,retry_of=list(retry));resign(q)
+        q=proposal(a,self.w,index,wall);q.update(attempt_id='attempt-'+name,retry_of=list(retry),output_destination=a['output_root']+'/'+name+'-'+str(index));resign(q)
         a['execution_attempts']=[{k:q[k] for k in ('attempt_id','execution_id','retry_of')}]
         return a,q
 
@@ -85,6 +85,29 @@ class PhaseTests(unittest.TestCase):
     def test_phase_budget_overflow(self):
         self.b,self.q=self.phase('small',1,ceiling=100);new,_=self.migrate()
         with self.assertRaisesRegex(ResourceError,'Phase GPU budget'):new.reserve(self.q,snapshot(records=[self.record]),now=NOW)
+
+    def test_phase_cumulative_spend_is_not_reset_for_next_attempt(self):
+        self.b,self.q=self.phase('cumulative',1,wall=420,ceiling=500)
+        q2=proposal(self.b,self.w,index=2,wall=180)
+        q2.update(attempt_id='cumulative-second',retry_of=[],output_destination=self.b['output_root']+'/second');resign(q2)
+        self.b['execution_attempts'].append({k:q2[k] for k in ('attempt_id','execution_id','retry_of')})
+        new,_=self.migrate();snap=snapshot(records=[self.record]);token=new.reserve(self.q,snap,now=NOW)
+        bind(new,self.q,self.b,self.root,token);new.begin_submission(self.q['execution_id'],snap,now=NOW)
+        failed=accounting(token,state='FAILED',elapsed=400,job_id='789')
+        snap=snapshot(records=[self.record,failed]);new.reconcile(snap,now=NOW)
+        self.assertEqual(new.summary()['phase_remaining_gpu_seconds'],100)
+        with self.assertRaisesRegex(ResourceError,'Phase GPU budget'):new.reserve(q2,snap,now=NOW)
+        self.assertEqual(new.summary()['completed_gpu_seconds'],517)
+
+    def test_original_scheduler_scope_retained_when_new_phase_partition_changes(self):
+        profile={**self.profile,'partition':'synthetic-diagnostic-partition'}
+        self.b['scheduler']={**self.b['scheduler'],'partition':profile['partition'],'profile_sha256':digest(profile)}
+        self.q['scheduler']=self.b['scheduler'];resign(self.q)
+        self.b['execution_attempts']=[{k:self.q[k] for k in ('attempt_id','execution_id','retry_of')}]
+        g=self.grant();self.ledger.migrate_to_v21(g,self.project,self.b,profile,self.w,now=NOW)
+        new=ResourceLedger(self.a['ledger_path'],self.b,profile,self.w)
+        self.assertFalse(new.reconcile(snapshot(records=[self.record]),now=NOW)['blocked'])
+        self.assertEqual(new.summary()['completed_gpu_seconds'],117)
 
     def test_project_budget_overflow_even_with_larger_phase(self):
         self.b,self.q=self.phase('large',1,wall=3840,ceiling=5000);new,_=self.migrate()

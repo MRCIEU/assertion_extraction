@@ -163,6 +163,8 @@ def render_conversation(tokenizer, user: str, assistant: str) -> dict:
 
 def attach_lora(model: nn.Module, configuration: dict | None = None) -> list[str]:
     """Attach a PEFT adapter. Only parameters whose names contain lora_ stay trainable."""
+    if getattr(model, "peft_config", None) or any("lora_" in n for n, _ in model.named_parameters()):
+        raise RuntimeError("Adapter already present; refusing replacement or reinitialisation.")
     from peft import LoraConfig, inject_adapter_in_model
 
     configuration = configuration or production_configuration()
@@ -187,7 +189,27 @@ def attach_lora(model: nn.Module, configuration: dict | None = None) -> list[str
     frozen = [name for name, parameter in model.named_parameters() if not parameter.requires_grad and "lora_" not in name]
     if not frozen:
         raise RuntimeError("The base model has no frozen parameters.")
+    model._schema_study_lora_attachment_count = 1
     return trainable
+
+
+def validate_existing_lora(model, configuration):
+    """Accept a pre-injected resume model only when its adapter configuration matches."""
+    configs = getattr(model, "peft_config", {})
+    if len(configs) != 1:
+        raise RuntimeError("Resume requires exactly one identified adapter.")
+    config = next(iter(configs.values()))
+    expected = {"r": int(configuration["rank"]), "lora_alpha": int(configuration["alpha"]),
+                "lora_dropout": float(configuration["dropout"]), "bias": "none"}
+    if any(getattr(config, k, None) != v for k, v in expected.items()):
+        raise RuntimeError("Existing adapter configuration differs from resume configuration.")
+    if set(config.target_modules) != set(configuration.get("target_modules") or LORA_TARGET_MODULES):
+        raise RuntimeError("Existing adapter targets differ from resume configuration.")
+    if getattr(config, "rank_pattern", {}) or getattr(config, "alpha_pattern", {}):
+        raise RuntimeError("Per-module adapter overrides are not supported by this lifecycle.")
+    parameters = list(model.named_parameters())
+    if not any("lora_" in n for n, _ in parameters) or any(p.requires_grad != ("lora_" in n) for n, p in parameters):
+        raise RuntimeError("Resume requires trainable LoRA parameters and frozen base parameters.")
 
 
 def load_causal_lm(model_name: str):
@@ -753,6 +775,11 @@ def fit(
     loss_function=None,
     checkpoint_sink=None,
     checkpoint_interval_steps=None,
+    batch_observer=None,
+    update_observer=None,
+    initialization_observer=None,
+    optimizer_step_observer=None,
+    checkpoint_observer=None,
 ) -> dict:
     """Optimise adapter parameters. `steps` is the optimiser-step horizon of this segment."""
     configuration = dict(configuration or production_configuration())
@@ -783,10 +810,16 @@ def fit(
         if fresh is None:
             raise ValueError("Continuation must restore a newly constructed model.")
         model = fresh
-        if not any(parameter.requires_grad and "lora_" in name for name, parameter in model.named_parameters()):
+        saved_configuration = resume.get("configuration", {})
+        for key in ("rank", "alpha", "dropout", "target_modules"):
+            if saved_configuration.get(key) != configuration.get(key):
+                raise RuntimeError("Resume adapter configuration changed: " + key)
+        if any("lora_" in name for name, _ in model.named_parameters()) or getattr(model, "peft_config", None):
+            validate_existing_lora(model, configuration)
+        else:
             attach_lora(model, configuration)
         step, position = restore_into_new_model(
-            resume, model, torch.optim.AdamW([parameter for parameter in model.parameters() if parameter.requires_grad], lr=float(configuration["learning_rate"])),
+            resume, model, torch.optim.AdamW([parameter for parameter in model.parameters() if parameter.requires_grad], lr=float(configuration["learning_rate"]), **configuration.get("optimizer_kwargs", {})),
             expected={**(fingerprints or {}), "total_steps": total}, load_optimizer=False,
         )
         saved_best = resume.get("best") or {}
@@ -798,6 +831,8 @@ def fit(
             }
     device, placement_record = _apply_device_policy(model, configuration)
     model = placement_record["model"]
+    if initialization_observer is not None:
+        initialization_observer(model)
     trainable = [parameter for parameter in model.parameters() if parameter.requires_grad]
     optimizer = torch.optim.AdamW(trainable, lr=float(configuration["learning_rate"]), **configuration.get("optimizer_kwargs", {}))
     if resume is not None:
@@ -811,6 +846,13 @@ def fit(
     stop = {"requested": False}
     last_checkpoint = time.time()
     last_heartbeat = time.time()
+
+    def _save(directory, package):
+        started = time.perf_counter()
+        result = publish_checkpoint(directory, package)
+        if checkpoint_observer is not None:
+            checkpoint_observer({"operation": "save", "step": package["step"], "seconds": time.perf_counter()-started})
+        return result
 
     def _handle(signum, frame) -> None:
         stop["requested"] = True
@@ -879,11 +921,20 @@ def fit(
                 position = cursor.index
                 if retain_consumed:
                     consumed.append([int(value) for value in batch["input_ids"].reshape(-1)[:8].tolist()])
+                if batch_observer is not None and device.type == "cuda":
+                    torch.cuda.synchronize(device)
+                batch_started = time.perf_counter()
                 loss = (loss_function or sequence_loss)(model, batch)
                 if not torch.isfinite(loss):
                     raise RuntimeError("Loss is not finite.")
                 (loss / accumulate).backward()
                 accumulated += float(loss.detach())
+                if batch_observer is not None:
+                    if device.type == "cuda":
+                        torch.cuda.synchronize(device)
+                    batch_observer({"step":step+1,"accumulation_index":_offset+1,
+                                    "sequence_tokens":int(batch["input_ids"].shape[1]),
+                                    "loss":float(loss.detach()),"forward_backward_seconds":time.perf_counter()-batch_started})
             if step == 0 and not any(parameter.grad is not None and float(parameter.grad.abs().sum()) > 0 for parameter in trainable):
                 raise RuntimeError("LoRA parameters received no gradient.")
             if _is_fsdp2(model):
@@ -892,7 +943,16 @@ def fit(
                 model.clip_grad_norm_(1.0)
             else:
                 torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+            if update_observer is not None:
+                update_observer("before", model, step+1, accumulate)
+            applied_rates = [float(group["lr"]) for group in optimizer.param_groups]
+            if optimizer_step_observer is not None:
+                optimizer_step_observer("before", model, step+1, accumulate, applied_rates)
             optimizer.step()
+            if optimizer_step_observer is not None:
+                optimizer_step_observer("after", model, step+1, accumulate, applied_rates)
+            if update_observer is not None:
+                update_observer("after", model, step+1, accumulate)
             if step_observer is not None:
                 if device.type == "cuda":
                     torch.cuda.synchronize(device)
@@ -908,12 +968,12 @@ def fit(
                 package = _package(model, optimizer, step, position, configuration, fingerprints or {}, None if not best else {key: value for key, value in best.items() if key != "adapter"})
                 if best and best.get("adapter"):
                     package["best_adapter"] = best["adapter"]
-                last_published_path = publish_checkpoint(output_dir, package)
+                last_published_path = _save(output_dir, package)
                 last_published_step = step
                 last_checkpoint = time.time()
             if step == 1 and output_dir is not None and not configuration.get("skip_preflight_checkpoint"):
                 technical = _package(model, optimizer, step, position, configuration, fingerprints or {}, None)
-                last_published_path = publish_checkpoint(output_dir, technical)
+                last_published_path = _save(output_dir, technical)
                 last_published_step = step
                 reloaded = torch.load(last_published_path, map_location="cpu", weights_only=False)
                 if reloaded.get("full_base_weights_saved") is not False or not reloaded.get("adapter"):
@@ -938,7 +998,7 @@ def fit(
                 package = _package(model, optimizer, step, position, configuration, fingerprints or {}, None if not best else {key: value for key, value in best.items() if key != "adapter"})
                 if best and best.get("adapter"):
                     package["best_adapter"] = best["adapter"]
-                last_published_path = publish_checkpoint(output_dir, package)
+                last_published_path = _save(output_dir, package)
                 last_published_step = step
             if run_development and _development_open(step):
                 model.eval()
@@ -972,9 +1032,9 @@ def fit(
         package["best_adapter"] = best["adapter"]
     if output_dir is not None:
         if last_published_step != step:
-            last_published_path = publish_checkpoint(output_dir, package)
+            last_published_path = _save(output_dir, package)
         if best and best.get("adapter"):
-            save_checkpoint(output_dir / "best", {**package, "adapter": best["adapter"], "role": "best"})
+            _save(output_dir / "best", {**package, "adapter": best["adapter"], "role": "best"})
             export_peft_adapter(output_dir / "best_adapter", best["adapter"], configuration)
         from schema_study.production_runtime import publish_scientific_status
 

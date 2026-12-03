@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 from schema_study.bp1_execution import (allocation_check, digest, file_checks, manifest_check,
                                          require, sbatch_argv)
@@ -39,6 +40,9 @@ class IntegratedBinding:
         self.task = refs['task']
         if plan['limits'].get('prefix_build_requests', 0):
             require('production_wave' in self.task, 'Explicit prefix builds need the production task validator')
+        if self.task.get('functional_smoke_contract') == 'stage4s/v1':
+            from schema_study.smoke_observation import require_permissions
+            require_permissions(refs['approval'], plan['execution_id'])
         require(self.task.get('version') == 'integrated-task-v1', 'Integrated task contract absent')
         require(self.task.get('accepted') is True, 'Task preparation not accepted')
         self.profile = read_bound(self.task['resource_profile'])
@@ -94,7 +98,9 @@ class IntegratedBinding:
         require(self.refs['model']['seed'] == 13, 'Only seed 13 is accepted')
         model_config = json.loads((Path(self.refs['model']['checkpoint_path'])/'config.json').read_text())
         require(self.plan['limits']['max_sequence_tokens'] <= model_config['max_position_embeddings'], 'Sequence exceeds the frozen checkpoint context limit')
+        started = time.perf_counter()
         verified_identity(self.refs['model'], tokenizer_only=False)
+        self.checkpoint_verification_seconds = time.perf_counter()-started
         self.tokenizer, token_identity = load_tokenizer(self.refs['model'])
         require(token_identity == self.refs['tokenizer']['identity'], 'Tokenizer identity changed')
         self.assets_validated = True
@@ -170,11 +176,13 @@ class IntegratedBinding:
         manifest_check(self.plan, execute=True)
         self.loaded = True
         from schema_study.prepared_qwen import load_verified_model
-        model = load_verified_model(self.refs['model'])['model']
+        loaded = load_verified_model(self.refs['model'])
+        model = loaded['model']
+        self.load_measurements = loaded.get('timing', {})
+        started = time.perf_counter()
         model.to('cuda:0')
-        if training:
-            from schema_study.production_lora import attach_lora
-            attach_lora(model)
+        self.load_measurements['device_transfer_seconds'] = time.perf_counter()-started
+        # Return the base only. The training lifecycle owns adapter injection.
         if formal_adapter is not None:
             from schema_study.formal_acceptance import load_accepted_adapter
             model = load_accepted_adapter(self, model, adapter_manifest, expected, formal_adapter['root'])

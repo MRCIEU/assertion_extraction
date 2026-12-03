@@ -14,7 +14,7 @@ def resume_proposal(step_token_counts, order_sha256):
         segments.append({'name':name, 'start_step':start, 'end_step':end,
             'presentations':16*(end-start), 'training_tokens':sum(step_token_counts[start:end]),
             'allocation_slot':0, 'fresh_process':True, 'scheduler_horizon':1171, 'gpu_seconds':None, 'executable':False})
-    return {'version':'fresh-resume-profile-proposal-v1', 'executable':False, 'approved':False,
+    return {'version':'combined-training-resume-proposal-v2', 'executable':False, 'approved':False,
             'segments':segments, 'allocations':1, 'processes':3, 'total_optimizer_steps':6,
             'throughput_measurement_segment':'uninterrupted_reference', 'standalone_throughput_steps':0,
             'preferred_layout':'one allocation, three sequential fresh processes; feasibility pending actual timings',

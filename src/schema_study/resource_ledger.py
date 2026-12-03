@@ -120,6 +120,9 @@ class ResourceLedger:
             require(entry['reserved_gpu_seconds'] == entry['proposal']['gpus'] * entry['proposal']['walltime_seconds'], 'Corrupt reservation')
             if entry['state']=='settled':
                 require(type(entry.get('actual_gpu_seconds')) is int and entry['actual_gpu_seconds']>=0, 'Missing settled usage')
+        for receipt in data['receipts'].values():
+            require(receipt.get('accepted') is True and re.fullmatch(r'[0-9a-f]{64}',receipt.get('artifact_sha256','')) is not None, 'Corrupt accepted receipt')
+        self._accepted_work(data)
 
     def _entry_context(self, data, key):
         if data['version']=='resource-ledger-v2': return self.approval,self.workload
@@ -348,6 +351,7 @@ class ResourceLedger:
         attempt={k:proposal.get(k) for k in ('attempt_id','execution_id','retry_of')}
         require(attempt in self.approval.get('execution_attempts',[]), 'Exact execution attempt not explicitly approved')
         require(not any(e['proposal'].get('attempt_id')==attempt['attempt_id'] for e in data['entries'].values()), 'Attempt identity already used')
+        require(not any(e['state']!='released' and e['proposal']['output_destination']==proposal['output_destination'] for e in data['entries'].values()), 'New attempt must preserve prior output destinations')
         known={u['unit_id']:u for u in self.workload['units']}
         keys={scientific_key(known[u]) for u in proposal['unit_ids']}
         require(not keys.intersection(self._accepted_work(data)), 'Accepted scientific outputs must be reused, not rerun')

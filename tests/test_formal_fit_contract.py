@@ -40,18 +40,19 @@ class FitControlTests(unittest.TestCase):
     def test_actual_fit_cursor_global_horizon_and_checkpoint_publication(self):
         source=Path(__file__).resolve().parents[1]/'src/schema_study/production_lora.py'
         tree=ast.parse(source.read_text())
-        nodes=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.ClassDef)) and n.name in {'fit','BatchCursor'}]
+        nodes=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.ClassDef)) and n.name in {'fit','BatchCursor','validate_existing_lora'}]
         compiled=compile(ast.fix_missing_locations(ast.Module(body=[ast.ImportFrom(module='__future__',names=[ast.alias(name='annotations')],level=0),*nodes],type_ignores=[])),str(source),'exec')
-        seen=[];published=[];backward_scales=[]
+        seen=[];published=[];backward_scales=[];checkpoint_observations=[];optimizer_options=[]
         class Scalar:
             def __truediv__(self,n):backward_scales.append(1/n);return self
             def backward(self):pass
             def detach(self):return 1.0
         # These are plain Python state stubs, not torch/nn models or parameters.
         parameter=SimpleNamespace(requires_grad=True,grad=SimpleNamespace(abs=lambda:SimpleNamespace(sum=lambda:1.0)))
-        stub=SimpleNamespace(parameters=lambda:[parameter],named_parameters=lambda:[('lora_A',parameter)])
+        stub=SimpleNamespace(parameters=lambda:[parameter],named_parameters=lambda:[('lora_A',parameter)],
+            peft_config={'default':SimpleNamespace(r=16,lora_alpha=32,lora_dropout=.05,bias='none',target_modules=['q_proj'])})
         class Optimizer:
-            def __init__(self,*args,**kwargs):self.param_groups=[{}]
+            def __init__(self,*args,**kwargs):self.param_groups=[{}];optimizer_options.append(kwargs)
             def zero_grad(self,**kwargs):pass
             def step(self):pass
         def package(model,optimizer,step,position,configuration,fingerprints,best):
@@ -74,11 +75,15 @@ class FitControlTests(unittest.TestCase):
         runtime=SimpleNamespace(scheduled_development_steps=lambda *a:[],development_boundary_complete=lambda *a:False,
                                 publish_scientific_status=lambda *a:None,training_status=lambda step,total,selected:'training_completed' if step==total and selected else 'partial')
         cfg={'effective_batch_size':16,'micro_batch_size':1,'world_size':1,'learning_rate':1e-4,'warmup_ratio':.1,
-             'skip_preflight_checkpoint':True,'retain_consumed_prefixes':False,'checkpoint_selection_policy':'final'}
+             'skip_preflight_checkpoint':True,'retain_consumed_prefixes':False,'checkpoint_selection_policy':'final',
+             'rank':16,'alpha':32,'dropout':.05,'target_modules':['q_proj'],
+             'optimizer_kwargs':{'betas':(.9,.999),'eps':1e-8,'weight_decay':.01}}
         batches=[{'index':i} for i in range(64)]
         with tempfile.TemporaryDirectory() as d,patch.dict('sys.modules',{'schema_study.production_runtime':runtime}):
-            first=namespace['fit'](stub,batches,configuration=cfg,steps=2,total_steps=4,output_dir=Path(d)/'first',checkpoint_sink=publish,checkpoint_interval_steps=2)
-            second=namespace['fit'](stub,batches,configuration=cfg,steps=4,total_steps=4,resume=first['checkpoint'],fresh=stub,output_dir=Path(d)/'second',checkpoint_sink=publish,checkpoint_interval_steps=2)
+            first=namespace['fit'](stub,batches,configuration=cfg,steps=2,total_steps=4,output_dir=Path(d)/'first',checkpoint_sink=publish,checkpoint_interval_steps=2,checkpoint_observer=checkpoint_observations.append)
+            second=namespace['fit'](stub,batches,configuration=cfg,steps=4,total_steps=4,resume=first['checkpoint'],fresh=stub,output_dir=Path(d)/'second',checkpoint_sink=publish,checkpoint_interval_steps=2,checkpoint_observer=checkpoint_observations.append)
+            self.assertEqual([x['step'] for x in checkpoint_observations],[2,4])
+            self.assertTrue(all(x['betas']==(.9,.999) and x['eps']==1e-8 and x['weight_decay']==.01 for x in optimizer_options))
             self.assertEqual(seen,list(range(64)));self.assertEqual(published,[2,4]);self.assertEqual(backward_scales,[1/16]*64)
             self.assertEqual(first['position'],32);self.assertEqual(second['position'],64);self.assertTrue(second['completed'])
             self.assertEqual(first['learning_rates']+second['learning_rates'],[learning_rate_at_step(i,4,1e-4,.1) for i in range(4)])
