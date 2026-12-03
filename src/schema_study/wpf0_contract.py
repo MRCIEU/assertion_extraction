@@ -32,6 +32,8 @@ def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
     from schema_study.work_package_authority import bound_document
     require(digest(profile) in grant['permitted_profile_sha256'],'WP-F0 profile not bound')
     role=approval['delegated_workload'];require(role in grant['workloads'],'Unknown readiness workload')
+    children=[p for p in data['phases'].values() if p['approval'].get('workload_scope')=='WP-F0C']
+    require(not children or role not in ('C','C_eval'),'WP-F0C replaces unsubmitted legacy C probes; no duplicate Group C execution')
     scope=grant['workloads'][role]
     require(proposal.get('logical_workloads')==[role],'Readiness role differs')
     resource=profile['compatible_resources_by_mode'][scope['mode']][proposal['gpu_profile']]
@@ -51,6 +53,8 @@ def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
         if phase['approval'].get('delegated_work_package')!=approval['delegated_work_package']:continue
         consumed+=entry['actual_gpu_seconds'] if entry['state']=='settled' else entry['reserved_gpu_seconds']
         if role in entry['proposal'].get('logical_workloads',[]):prior.append(key)
+    from schema_study.wpf0c_contract import family_cost
+    consumed=family_cost(data,approval['delegated_work_package'])
     require(consumed+proposal['walltime_seconds']<=10800,'WP-F0 package ceiling exceeded')
     require(len(prior)<2,'Readiness attempt limit exhausted')
     if prior:

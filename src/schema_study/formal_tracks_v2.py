@@ -269,14 +269,18 @@ def load_runtime(condition,configuration,paths,gate,*,training=False,adapter=Non
     return model,tokenizer
 
 
-def _save_checkpoint(root,header,model,optimizer,scheduler,group,torch):
+def _save_checkpoint(root,header,model,optimizer,scheduler,group,torch,*,restricted_state=False):
     root=Path(root);root.mkdir(parents=True,exist_ok=True);dest=root/('step-%08d'%header['step'])
     if dest.exists():raise ValueError('Refusing to overwrite an accepted checkpoint')
     tmp=Path(tempfile.mkdtemp(prefix='.checkpoint-',dir=root))
     try:
         if group=='B':model.save_pretrained(tmp/'adapter',safe_serialization=True)
         else:torch.save(model.state_dict(),tmp/'model.pt')
-        torch.save({'optimizer':optimizer.state_dict(),'scheduler':scheduler.state_dict(),'rng':_capture_rng(torch)},tmp/'training_state.pt')
+        rng=_capture_rng(torch)
+        if restricted_state:
+            n=rng['numpy'];rng['numpy']=(n[0],n[1].tolist(),n[2],n[3],n[4])
+        torch.save({'optimizer':optimizer.state_dict(),'scheduler':scheduler.state_dict(),'rng':rng,
+                    'restricted_state':restricted_state},tmp/'training_state.pt')
         atomic_json(tmp/'header.json',header)
         atomic_json(tmp/'files.json',{str(p.relative_to(tmp)):_file_hash(p) for p in sorted(tmp.rglob('*')) if p.is_file()})
         os.replace(tmp,dest)
@@ -287,7 +291,7 @@ def _save_checkpoint(root,header,model,optimizer,scheduler,group,torch):
     return dest
 
 
-def _load_checkpoint(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch):
+def _load_checkpoint(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch,*,restricted_state=False):
     path=Path(path);_verify_checkpoint(path)
     header=json.loads((path/'header.json').read_text());validate_checkpoint_header(header,binding,total_steps,order_hash)
     if group=='B':
@@ -296,7 +300,11 @@ def _load_checkpoint(path,binding,total_steps,order_hash,model,optimizer,schedul
         outcome=set_peft_model_state_dict(model,load_file(str(path/'adapter/adapter_model.safetensors')))
         if outcome.unexpected_keys:raise ValueError('Unexpected adapter checkpoint keys')
     else:model.load_state_dict(torch.load(path/'model.pt',map_location='cpu',weights_only=True),strict=True)
-    state=torch.load(path/'training_state.pt',map_location='cpu',weights_only=False)
+    state=torch.load(path/'training_state.pt',map_location='cpu',weights_only=restricted_state)
+    if restricted_state and state.get('restricted_state') is not True:raise ValueError('Restricted checkpoint state required')
+    if state.get('restricted_state'):
+        import numpy as np
+        n=state['rng']['numpy'];state['rng']['numpy']=(n[0],np.asarray(n[1],dtype=np.uint32),n[2],n[3],n[4])
     optimizer.load_state_dict(state['optimizer']);scheduler.load_state_dict(state['scheduler']);_restore_rng(state['rng'],torch)
     return header
 
@@ -405,7 +413,7 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
         claim.unlink(missing_ok=True)
 
 
-def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition):
+def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition,*,observer=None):
     import torch
     from schema_study.formal_encoder_v2 import encode_document,check_encoder_limits
     tp=fp=fn=0;model.eval();s=configuration['scientific']
@@ -414,9 +422,10 @@ def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition):
             require_gate(gate,condition,'train',configuration)
             encoded=encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap'])
             check_encoder_limits(encoded,configuration['runtime'])
-            _,_,r=model(encoded)
+            outputs=model(encoded);_,_,r=outputs
             prediction={p for p,v in zip(row['predicate_labels'],r.sigmoid().tolist()) if v>=s['relation_threshold']};gold=set(row['target']['relations'])
             tp+=len(prediction&gold);fp+=len(prediction-gold);fn+=len(gold-prediction)
+            if observer is not None:observer(row,encoded,outputs)
     return 2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else 0.
 
 
