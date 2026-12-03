@@ -19,7 +19,8 @@ def cache_identity(execution, epoch):
 
 def compare_pairs(reference, candidate, *, expected_ids, mode, identity, measurements,
                   synthetic, numerical_diagnostics=None):
-    require(mode in MODES[1:], 'Only optimized modes need paired acceptance')
+    # Loader comparisons reuse exact-output checks without adding an execution backend.
+    require(mode in (*MODES[1:], 'direct_loader_b1'), 'Only optimized modes need paired acceptance')
     require(all(identity.get(k) for k in CACHE_KEYS), 'Incomplete cache identity')
     require(len(set(expected_ids)) == len(expected_ids) > 0, 'Duplicate or empty comparison population')
     for rows in (reference, candidate):
