@@ -20,7 +20,7 @@ BINDINGS = ('request_id', 'candidate_id', 'dataset', 'split', 'document_id', 'co
 
 def planned_matrix():
     """Unexecuted cells have no empirical numbers, including failure rates."""
-    return [dict(dataset=d, split='test', entity_level=e, predicate_level=p,
+    return [dict(dataset=d, split='test' if d == 'biored' else 'bc8', entity_level=e, predicate_level=p,
                  learning_setting=s, run_state='unexecuted', metrics=None)
             for d, e, p, s in product(('biored', 'bc8'),
                                      ('E0', 'E1', 'E2', 'E3', 'E4', 'E5'),

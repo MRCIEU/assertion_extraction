@@ -36,13 +36,23 @@ def markdown_tables(text):
             if len(current) < 2:
                 raise ValueError('Malformed accepted Markdown table')
             header = [x.strip() for x in current[0].strip('|').split('|')]
-            rows = []
+            rows, repairs = [], []
+            native_types = {'CellLine', 'ChemicalEntity', 'DiseaseOrPhenotypicFeature',
+                            'GeneOrGeneProduct', 'OrganismTaxon', 'SequenceVariant'}
             for line in current[2:]:
                 cells = [x.strip() for x in line.strip('|').split('|')]
+                if len(cells) == len(header)+1 and 'native_pair' in header:
+                    index = header.index('native_pair')
+                    if cells[index] in native_types and cells[index+1] in native_types:
+                        cells[index:index+2] = [cells[index]+'|'+cells[index+1]]
+                        repairs.append('escaped_literal_native_pair_pipe_for_presentation')
                 if len(cells) != len(header):
                     raise ValueError('Malformed accepted Markdown row')
                 rows.append(dict(zip(header, cells)))
-            output.append({'section': section, 'rows': rows, 'markdown': '\n'.join(current)})
+            rendered = [current[0], current[1]]
+            rendered += ['| '+' | '.join(str(row[k]).replace('|', '\\|') for k in header)+' |' for row in rows]
+            output.append({'section': section, 'rows': rows, 'markdown': '\n'.join(rendered),
+                           'presentation_repairs': sorted(set(repairs))})
             current.clear()
     lines = text.splitlines()+['']
     def divider(line):
@@ -116,7 +126,8 @@ def consolidate(spec, output):
         name = 'integrated_science_table_%02d.csv' % i
         write_csv(output/name, table['rows'])
         extracted.append(dict(file=name, source=str(selected['integrated_report']), section=table['section'],
-                              transformation='verbatim_table_cells_from_accepted_report'))
+                              transformation='accepted_table_cells_without_numeric_recalculation',
+                              presentation_repairs=table['presentation_repairs']))
     dump(output/'SOURCE_REUSE.PRIVATE.json', {'accepted_assets': ledger, 'extracted_tables': extracted,
           'schema_id': schema['schema_id'], 'recalculated_historical_analyses': False,
           'count_transformation': 'count_frozen_permitted_categories_and_copy_local_cuts',

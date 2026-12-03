@@ -13,7 +13,7 @@ PYTHONPATH=src python -m unittest discover -s tests -p 'test_scientific_analysis
 
 ## Prediction contract
 
-`cell_bundle` 包含 `references, predictions, candidates, schema, setting, expected_executions, run_state`，可选 `semantic_links`。前三项沿用已接受 JSONL 的记录结构，打包为数组；schema 沿用 schema manifest。一次只提交一个 dataset/split/E/P/setting。`expected_executions` 按 request_id 保存完整预定 execution 字段；由于 token 输入 identity 与 resource record 可逐请求不同，不能用一个全局 execution 替代。尚无执行身份时只生成空矩阵，不制造“missing”预测。
+`cell_bundle` 包含 `references, predictions, candidates, schema, setting, expected_executions, run_state`，可选 `semantic_links`。前三项沿用已接受 JSONL 的记录结构，打包为数组；schema 沿用 schema manifest。一次只提交一个 dataset/split/E/P/setting；沿用原 ledger 的 biored/test 与 bc8/bc8 标识，不把外部测试用途改写为新的 split ID。`expected_executions` 按 request_id 保存完整预定 execution 字段；由于 token 输入 identity 与 resource record 可逐请求不同，不能用一个全局 execution 替代。尚无执行身份时只生成空矩阵，不制造“missing”预测。
 
 绑定 request/candidate/document/entity、schema、population、prompt、嵌入 target 和 execution 身份；重复 retries 必须上游显式选择最终 ledger，接口不自动覆盖。`analysis_rows` 输出 dataset/split、E/P、setting、文档/候选/两实体 ID、native/gold refined/predicted labels、gold/predicted relations、解析/执行状态、reference/prediction/execution identity、semantic condition identity、source finding IDs、测量 availability 和 identities。没有语义数据为 null，不是测得零值。保留现有 semantic adapter 的逐 execution condition identity，统计分组另使用明确的科学条件字段。
 
@@ -40,3 +40,5 @@ PYTHONPATH=src python -m unittest discover -s tests -p 'test_scientific_analysis
 `plot` 读取预聚合 `rows` 和 `spec`。spec 指定 kind（heatmap/scatter/lines/bars）、x/y、title；heatmap 另含 value、x_order、y_order，difference=true 使用对称默认色域；bars 需 x_order；可选 group、axis labels。缺失 heatmap 显示灰色 NA，线图遇 null 断开，散点缺失数注记；不静默平均重复 cell。用户须先限定相同科学目标、语料/setting/role 或明确 group，不能把不同 label spaces 混为一个均值。输出 PNG/PDF。合成示例强制红色 SYNTHETIC 字样，独立存放，不进入真实表。
 
 当前 hierarchy 与表示统计图直接复用 Stage4A 的八组 PNG/PDF；最终 package 内保存旧图逐字节哈希。Stage4I 已接受报告的第2、3节 Markdown 表按原单元格提取，保留 section 和源文件身份，不重新筛选候选或运行历史分析。当前 schema 的类别数和 local cuts 仅作读取呈现。CPU 测试证明接口与复用一致性，不证明尚未执行的神经结果。
+
+已确认的报告格式缺陷：Stage4I 有相邻表格未留空行，以及 native_pair 单元格中未转义的竖线。读取器按表头与分隔行恢复表边界；只在两个已知原生类型之间无损恢复 native_pair 的字面竖线。派生 Markdown 对该竖线转义，CSV 保留原值，SOURCE_REUSE 记录修复；原报告和数值均不修改。

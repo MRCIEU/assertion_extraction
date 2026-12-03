@@ -44,6 +44,7 @@ class AnalysisContractTest(unittest.TestCase):
     def test_matrix_is_unexecuted_not_zero(self):
         matrix = planned_matrix()
         self.assertEqual(len(matrix), 96)
+        self.assertEqual({r['split'] for r in matrix if r['dataset'] == 'bc8'}, {'bc8'})
         self.assertTrue(all(x['metrics'] is None and x['run_state'] == 'unexecuted' for x in matrix))
         self.assertEqual(len(primary_comparisons()), 10)
 
@@ -189,6 +190,15 @@ class SourceReuseTest(unittest.TestCase):
         self.assertEqual(len(tables), 2)
         self.assertEqual(tables[0]['rows'], [{'a':'x','b':'1'}])
         self.assertEqual(tables[1]['rows'], [{'a':'y','b':'2','c':'3'}])
+
+    def test_unescaped_native_pair_is_losslessly_preserved(self):
+        text = '## 3. Synthetic\n| native_pair | before |\n|---|---|\n| ChemicalEntity|ChemicalEntity | 1 |\n'
+        table = markdown_tables(text)[0]
+        self.assertEqual(table['rows'], [{'native_pair':'ChemicalEntity|ChemicalEntity','before':'1'}])
+        self.assertIn('ChemicalEntity\\|ChemicalEntity', table['markdown'])
+        self.assertTrue(table['presentation_repairs'])
+        with self.assertRaises(ValueError):
+            markdown_tables(text.replace('ChemicalEntity|ChemicalEntity', 'unrecognised|value'))
 
     def test_manifest_binding_and_byte_identical_reuse(self):
         with tempfile.TemporaryDirectory() as directory:
