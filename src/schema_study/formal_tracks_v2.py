@@ -13,6 +13,8 @@ from schema_study.joint_contract import canonical, identity, parse_output
 from schema_study.production_assets import QWEN8_REVISION, BIOMEDBERT_REVISION
 
 TARGET_MODULES=['q_proj','k_proj','v_proj','o_proj','gate_proj','up_proj','down_proj']
+BIOMEDBERT_BIN_SHA256='ad7bbb66376cfd6b2db3447192b034efe016337cbef135c35c411fd61b13c193'
+BIOMEDBERT_BIN_BYTES=440474434
 
 
 def configurations():
@@ -40,6 +42,8 @@ def configurations():
                  'revision':BIOMEDBERT_REVISION,'learning_rate':2e-5,'epochs':10,'optimizer':'adamw',
                  'classifier_dropout':.1,'window_length':512,'window_overlap':64,
                  'context_policy':'full_document_all_token_windows_overlap_mean_v1',
+                 'schema_conditioning':'same_frozen_instructions_and_category_definitions_v1',
+                 'schema_document_context_pooling':'equal_mean_of_segment_token_means',
                  'entity_heads':'shared_entity_argument_CE','predicate_head':'multilabel_BCE',
                  'relation_threshold':.5,'loss':'mean_entity_argument_CE_plus_mean_predicate_BCE',
                  'checkpoint_selection':'dev_positive_micro_f1_then_earlier_epoch',
@@ -96,7 +100,11 @@ def condition_identity(condition,configuration,data_identity):
 def ordered_examples(examples,seed,epoch):
     ids=[x['example_id'] for x in examples]
     if len(ids)!=len(set(ids)):raise ValueError('Duplicate training example')
-    return sorted(examples,key=lambda x:identity([seed,epoch,x['example_id']]))
+    candidates=[x.get('candidate_id',x['example_id']) for x in examples]
+    if len(candidates)!=len(set(candidates)):raise ValueError('Duplicate underlying training candidate')
+    # The same underlying population receives the same order across E/P cuts;
+    # condition-specific example IDs remain in checkpoint order fingerprints.
+    return sorted(examples,key=lambda x:identity([seed,epoch,x.get('candidate_id',x['example_id'])]))
 
 
 def checkpoint_header(binding,step,epoch,cursor,total_steps,order_hash,*,best_score=None,best_step=None,best_checkpoint=None):
@@ -198,6 +206,16 @@ def _restore_rng(state,torch):
     random.setstate(state['python']);np.random.set_state(state['numpy']);torch.set_rng_state(state['torch']);torch.cuda.set_rng_state_all(state['cuda'])
 
 
+def encoder_weight_policy(revision,torch_version,sha256,byte_count):
+    """Permit only the exact pinned original binary using restricted loading."""
+    import re
+    match=re.match(r'^(\d+)\.(\d+)',torch_version)
+    if match is None or tuple(map(int,match.groups()))<(2,6):raise ValueError('Pinned binary requires actual Torch >=2.6 weights_only loader')
+    if revision!=BIOMEDBERT_REVISION or sha256!=BIOMEDBERT_BIN_SHA256 or byte_count!=BIOMEDBERT_BIN_BYTES:
+        raise ValueError('BiomedBERT original binary differs from pinned receipt')
+    return {'use_safetensors':False,'weights_only':True}
+
+
 def load_runtime(condition,configuration,paths,gate,*,training=False,adapter=None):
     group=configuration['scientific']['group'];validate_configuration(configuration,group,executing=True)
     require_gate(gate,condition,'train' if training else 'evaluate',configuration)
@@ -233,7 +251,10 @@ def load_runtime(condition,configuration,paths,gate,*,training=False,adapter=Non
             model=PeftModel.from_pretrained(model,str(adapter),is_trainable=False,local_files_only=True)
     else:
         from schema_study.formal_encoder_v2 import build_joint_encoder
-        base=AutoModel.from_pretrained(paths['model'],local_files_only=True,trust_remote_code=False,use_safetensors=True)
+        weights=Path(paths['model'])/'pytorch_model.bin'
+        if not weights.is_file():raise ValueError('Pinned BiomedBERT pytorch_model.bin is missing')
+        options=encoder_weight_policy(paths['revision'],torch.__version__,_file_hash(weights),weights.stat().st_size)
+        base=AutoModel.from_pretrained(paths['model'],local_files_only=True,trust_remote_code=False,**options)
         if training:base.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant':False})
         model=build_joint_encoder(base,len(condition['entity_labels']),len(condition['predicate_labels']),dropout=s['classifier_dropout']).float().to(rt['device'])
     model.train(training)
@@ -349,8 +370,9 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
                         batch={k:v.to(device) if hasattr(v,'to') else v for k,v in collate_rows([encoded]).items()}
                         loss=assistant_position_loss(model,batch)
                     else:
-                        from schema_study.formal_encoder_v2 import encode_document,joint_loss
+                        from schema_study.formal_encoder_v2 import encode_document,joint_loss,check_encoder_limits
                         encoded=encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap'])
+                        check_encoder_limits(encoded,rt)
                         with torch.autocast(device_type='cuda',dtype=torch.bfloat16):loss=joint_loss(model(encoded),row['target'],row['entity_labels'],row['predicate_labels'])
                     if not bool(torch.isfinite(loss)):raise RuntimeError('Non-finite loss; stopping without retry')
                     loss_sum+=float(loss.detach());(loss/len(chunk)).backward()
@@ -377,12 +399,14 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
 
 def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition):
     import torch
-    from schema_study.formal_encoder_v2 import encode_document
+    from schema_study.formal_encoder_v2 import encode_document,check_encoder_limits
     tp=fp=fn=0;model.eval();s=configuration['scientific']
     with torch.no_grad():
         for row in rows:
             require_gate(gate,condition,'train',configuration)
-            _,_,r=model(encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap']))
+            encoded=encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap'])
+            check_encoder_limits(encoded,configuration['runtime'])
+            _,_,r=model(encoded)
             prediction={p for p,v in zip(row['predicate_labels'],r.sigmoid().tolist()) if v>=s['relation_threshold']};gold=set(row['target']['relations'])
             tp+=len(prediction&gold);fp+=len(prediction-gold);fn+=len(gold-prediction)
     return 2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else 0.
@@ -421,10 +445,13 @@ def evaluate(condition,configuration,paths,examples,output,gate,*,data_identity,
                     raw=tokenizer.decode(tail,skip_special_tokens=True);parsed=parse_output(raw,row['entity_labels'],row['predicate_labels'],complete=complete)
                     record={**parsed,'raw_output':raw,'input_tokens':len(ids),'output_tokens':len(tail),'input_sha256':identity(ids)}
                 else:
-                    from schema_study.formal_encoder_v2 import encode_document,decode_heads
+                    from schema_study.formal_encoder_v2 import encode_document,decode_heads,check_encoder_limits
                     encoded=encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap'])
+                    capacities=check_encoder_limits(encoded,rt)
                     a,b,r=model(encoded);value=decode_heads(a.tolist(),b.tolist(),r.sigmoid().tolist(),row['entity_labels'],row['predicate_labels'],s['relation_threshold'])
-                    record={'status':'valid_positive' if value['relations'] else 'valid_negative','prediction':value,'source_tokens':encoded['source_token_count'],'windows':len(encoded['windows'])}
+                    record={'status':'valid_positive' if value['relations'] else 'valid_negative','prediction':value,'source_tokens':encoded['source_token_count'],'windows':len(encoded['windows']),
+                            'schema_tokens':encoded['schema_token_count'],'schema_windows':encoded['schema_window_count'],'processed_tokens':encoded['total_processed_tokens'],'schema_sha256':encoded['schema_sha256'],
+                            'logical_context_tokens':capacities['logical_context_tokens'],'max_actual_window_tokens':capacities['max_actual_window_tokens']}
             store.put(row['example_id'],{**record,'condition_id':row['condition_id'],'document_id':row['document_id'],'candidate_id':row['candidate_id'],'dataset':row['dataset'],'split':row['split'],
                 'execution_receipt':last_grant,'model_revision':s['revision'],'configuration_sha256':identity(configuration),'data_identity':data_identity})
         except Exception as error:

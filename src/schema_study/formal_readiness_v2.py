@@ -46,7 +46,8 @@ def finish(root,repository):
         for split in ['train','dev','test','bc8']:
             row=next(iter_examples(prepared/'data_manifest.PRIVATE.json',c,split));blind=next(iter_examples(prepared/'data_manifest.PRIVATE.json',c,split,include_target=False))
             assert row['messages']==blind['messages'] and 'target' not in blind and 'assertion_ids' not in blind
-    tokens=read_json(root/'tokens/token_statistics.PRIVATE.json');alignment=read_json(root/'tokens/encoder_alignment.PRIVATE.json')
+    tokens=read_json(root/'token_statistics.PRIVATE.json');alignment=read_json(root/'tokens/encoder_alignment.PRIVATE.json')
+    assert tokens['encoder_schema_validation']['passed'] and tokens['encoder_schema_validation']['same_information_available_as_qwen']
     assert alignment['passed'] and len(tokens['qwen_training'])==len(cells) and len(tokens['qwen_evaluation'])==len(cells)*3
     assert read_json(prepared/'leakage_audit.PRIVATE.json')['passed']
     coverage=read_json(prepared/'formal_matrix_coverage.json');supports=coverage['class_support'];schema_rows=[]
@@ -75,10 +76,11 @@ def finish(root,repository):
         for group,c in defaults.items():write_json(prepared/f'configuration.{group}.json',c)
         config=defaults
     workload=expected_workload(matrix,bundle,tokens,config);write_json(out/'expected_workload.PRIVATE.json',workload)
-    modules=['test_formal_package_v2','test_formal_tracks_v2','test_formal_evaluation_v2','test_formal_analysis_v2','test_formal_governance_v2','test_resource_phases','test_joint_contract','test_joint_evaluation','test_joint_preparation','test_assistant_loss','test_formal_loss']
+    modules=['test_formal_package_v2','test_formal_tracks_v2','test_formal_evaluation_v2','test_formal_analysis_v2','test_formal_governance_v2','test_formal_resource_workload_v2','test_resource_accounting','test_resource_phases','test_joint_contract','test_joint_evaluation','test_joint_preparation','test_assistant_loss','test_formal_loss']
+    per_module={name:unittest.TestLoader().loadTestsFromName(name).countTestCases() for name in modules}
     with (out/'CPU_tests.PRIVATE.log').open('w') as stream:
         result=unittest.TextTestRunner(stream=stream,verbosity=2).run(unittest.TestLoader().loadTestsFromNames(modules))
-    tests={'passed':result.wasSuccessful(),'tests':result.testsRun,'failures':len(result.failures),'errors':len(result.errors),'modules':modules,'synthetic_only':True,'gpu_allocated':False,'pretrained_weights_loaded':False}
+    tests={'passed':result.wasSuccessful(),'tests':result.testsRun,'failures':len(result.failures),'errors':len(result.errors),'modules':modules,'tests_by_module':per_module,'synthetic_only':True,'gpu_allocated':False,'pretrained_weights_loaded':False}
     write_json(out/'CPU_tests.PRIVATE.json',tests);assert result.wasSuccessful(),'CPU regression failure'
     subprocess.run(['bash','-n',str(repository/'scripts/slurm/bp1_formal_v2.sbatch')],check=True)
     commit=subprocess.check_output(['git','-C',str(repository),'rev-parse','HEAD'],text=True).strip()
@@ -86,8 +88,11 @@ def finish(root,repository):
     schema_completion=read_json(root.parent/'stage4a_20261203/final/schema/schema_completion.json')
     assert schema_completion['complete'] and schema_completion['files']['schema_manifest.json']==file_sha(root.parent/'stage4a_20261203/final/schema/schema_manifest.json')
     # Existing PEFT bridge accepted independently; this audit installs nothing.
-    environment=root.parent/'hfhpc_compat_20261203/final/scientific_environment_identity.PROPOSED.json'
-    env=read_json(environment);bridge=env['identity']['project_binding'];import importlib.util
+    environment_core=root.parent/'hfhpc_compat_20261203/final/scientific_environment_identity.PROPOSED.json'
+    env=read_json(environment_core);bridge=env['identity']['project_binding'];import importlib.util
+    environment=out/'environment_binding.PROPOSED.json'
+    write_json(environment,{'scientific_identity':ref(environment_core),'scientific_identity_sha256':env['identity_sha256'],
+        'formal_execution_accepted':False,'quantisation_dependency_pending':'bitsandbytes exact installation/native library receipt must extend this environment before A/B execution'})
     assert file_sha(bridge['helper']['path'])==bridge['helper']['sha256']
     spec=importlib.util.spec_from_file_location('_formal_peft_bridge',bridge['helper']['path']);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);module.activate(bridge['expected_inventory_sha256'])
     import torch,peft,transformers,accelerate,tokenizers,safetensors,numpy
@@ -95,6 +100,25 @@ def finish(root,repository):
         'transformers':transformers.__version__,'peft':peft.__version__,'peft_import':peft.__file__,'accelerate':accelerate.__version__,'tokenizers':tokenizers.__version__,'safetensors':safetensors.__version__,'numpy':numpy.__version__,
         'bitsandbytes_available':importlib.util.find_spec('bitsandbytes') is not None,'trl_required':False,'cuda_initialized':torch.cuda.is_initialized(),'base_environment_receipt':ref(environment),'production_environment_modified':False}
     assert not runtime['cuda_initialized'];write_json(out/'actual_environment.PRIVATE.json',runtime)
+    package_files={
+        'WP-P1':['src/schema_study/formal_package_v2.py','docs/formal_protocol_v2.zh.md','docs/formal_study_protocol.md','README.md'],
+        'WP-P2':['src/schema_study/formal_package_v2.py','src/schema_study/formal_tokens_v2.py','src/schema_study/formal_encoder_tokens_v2.py'],
+        'WP-P3':['src/schema_study/formal_tracks_v2.py','src/schema_study/formal_encoder_v2.py','docs/formal_models_v2.zh.md'],
+        'WP-P4':['src/schema_study/formal_evaluation_v2.py','docs/formal_evaluation_v2.zh.md'],
+        'WP-P5':['src/schema_study/formal_governance_v2.py','src/schema_study/resource_workload.py','scripts/slurm/bp1_formal_v2.sbatch','docs/formal_execution_v2.zh.md'],
+        'WP-P6':['src/schema_study/formal_analysis_v2.py','docs/formal_evaluation_v2.zh.md']}
+    package_modules={'WP-P1':['test_formal_package_v2'],'WP-P2':['test_formal_package_v2','test_joint_preparation'],'WP-P3':['test_formal_tracks_v2','test_assistant_loss','test_formal_loss'],
+        'WP-P4':['test_formal_evaluation_v2','test_joint_evaluation'],'WP-P5':['test_formal_governance_v2','test_formal_resource_workload_v2','test_resource_accounting','test_resource_phases'],'WP-P6':['test_formal_analysis_v2']}
+    generated={'WP-P1':[str(prepared/'formal_protocol.lock.json'),str(prepared/'formal_experiment_matrix.jsonl'),str(prepared/'formal_matrix_coverage.json')],
+        'WP-P2':[str(prepared/'data_manifest.PRIVATE.json'),str(prepared/'canonical.PRIVATE.sqlite'),str(prepared/'conditions'),str(root/'token_statistics.PRIVATE.json'),str(out/'schema_and_label_coverage.PRIVATE.json')],
+        'WP-P3':[str(prepared/f'configuration.{g}.json') for g in ['A','B','C']],
+        'WP-P4':[str(repository/'src/schema_study/formal_evaluation_v2.py')],
+        'WP-P5':[str(out/'expected_workload.PRIVATE.json'),str(out/'formal_execution_handoff.json'),str(out/'formal_operations.PRIVATE.jsonl')],
+        'WP-P6':[str(out/'interim_report_structure')]}
+    write_json(out/'work_package_completion.json',{wp:{'state':'READY_CPU_VALIDATED','files':[ref(repository/f) for f in files],
+        'tests':{m:per_module[m] for m in package_modules[wp]},'test_result':'passed','generated_artifacts':generated[wp],
+        'reused_assets':{'scientific':str(root.parent/'stage4a_20261203/final'),'prompt_and_evaluation_tokens':str(root.parent/'stage4i_20261203/final'),'base_environment':str(environment_core)},
+        'execution_limitations':'No formal model execution; package/weights/hardware/profile/resource authorisation remain separate dependencies' if wp in ['WP-P3','WP-P5'] else None} for wp,files in package_files.items()})
     qpath=root.parent.parent/'models/Qwen__Qwen3-8B/b968826d9c46dd6066d109eabc6255188de91218';qm=read_json(qpath/'checkpoint_manifest.json')
     qreceipt={'status':'VERIFIED','revision':qm['revision'],'model_root':str(qpath),'tokenizer_root':str(qpath),'source_receipt':ref(qpath/'checkpoint_manifest.json'),
         'verification':'Reuse accepted checkpoint hashes and current file sizes; runtime rehash required before loading','files':[{'path':str(qpath/x['name']),'sha256':x['sha256']} for x in qm['files']]}
@@ -103,12 +127,21 @@ def finish(root,repository):
         {'groups':['C'],'model_id':'microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext','revision':'e1354b7a3a09615f6aba48dfad4b7a613eef7062','file':'pytorch_model.bin','bytes':440474434,'sha256':'ad7bbb66376cfd6b2db3447192b034efe016337cbef135c35c411fd61b13c193','status':'not located on BP1; recover verified existing copy or obtain pinned asset before runtime','weights_downloaded':False}],
         'software_downloaded_or_installed':False,'tokenizer_acquisition':ref(root/'tokenizer_acquisition.PRIVATE.json'),'GPU_runtime_acceptance':False}
     write_json(out/'acquisition_handoff.PRIVATE.json',acquisition)
-    ledger_path=Path(CANONICAL_LEDGER);before=file_sha(ledger_path);ld=read_json(ledger_path);phase=next(reversed(ld['phases'].values()))
+    ledger_path=Path(CANONICAL_LEDGER);ld=read_json(ledger_path);phase_key=sorted(ld['phases'])[0];phase=ld['phases'][phase_key]
     from schema_study.resource_ledger import ResourceLedger
-    from schema_study.formal_governance_v2 import resource_snapshot
-    ledger=ResourceLedger(ledger_path,phase['approval'],phase['profile'],phase['workload']);budget=resource_snapshot(ledger)
-    after=file_sha(ledger_path);assert before==after,'Canonical ledger changed during read-only snapshot'
-    budget.update(ledger_sha256=after,formal_authorisation_present=False,read_only=True);write_json(out/'canonical_resource_snapshot.PRIVATE.json',budget)
+    ledger=ResourceLedger(ledger_path,phase['approval'],phase['profile'],phase['workload'])
+    with ledger._locked():
+        before=file_sha(ledger_path);snapshot=ledger._load();summary=ledger._summary(snapshot);after=file_sha(ledger_path)
+    from schema_study.resource_project_amendment import effective_project
+    effective=effective_project(snapshot)
+    assert before==after,'Canonical ledger changed while read lock held'
+    budget={k:v for k,v in summary.items() if not k.startswith('phase_') and k!='workload_consumed_or_reserved'}
+    budget.update(source='canonical ResourceLedger._summary under canonical read lock',snapshot_validation_phase=phase_key,
+        phase_selection='Deterministic validation context only, not latest/current execution phase; only global accounting totals reported',
+        ledger_sha256=after,formal_authorisation_present=False,read_only=True,
+        accounting_definition='Slurm ElapsedRaw × allocated gres/gpu count; typed/generic TRES are not added',physical_gpu_equivalent_seconds=None,
+        global_max_concurrency=effective['max_concurrency'],current_approval_scopes=sorted({p['approval'].get('workload_scope','legacy_unspecified') for p in snapshot['phases'].values()}))
+    write_json(out/'canonical_resource_snapshot.PRIVATE.json',budget)
     profile=phase['profile'];jobs=subprocess.run([profile['scheduler_executables']['squeue'],'-u',profile['user'],'-h','-o','%i|%j|%T|%Z|%o'],capture_output=True,text=True,check=True)
     (out/'scheduler_observation.PRIVATE.txt').write_text(jobs.stdout)
     preservation={'original_source_commit':'6e455a0','initial_scheduler_observation':'No user jobs returned at initial read-only audit; existing profiling artefacts treated as immutable regardless',
@@ -139,10 +172,29 @@ def finish(root,repository):
         journal.transition(c['condition_id'],'PENDING_HARDWARE_VALIDATION',evidence={'readiness':ref(out/'formal_readiness.json')})
     from schema_study.formal_analysis_v2 import generate_report
     generate_report(matrix,[],bundle['schema'],out/'interim_report_structure',dataset_statistics=[{'split':s,'examples':n} for s,n in bundle['counts'].items()],bootstrap_replicates=100)
+    from schema_study.resource_contract import digest as resource_digest
+    operations=[]
+    for c in matrix:
+        group=c['group'];model_path=qpath if group in ['A','B'] else root.parent.parent/'models/microsoft__BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext'/c['model_revision']
+        tokenizer_path=qpath if group in ['A','B'] else root/'assets/biomedbert_tokenizer'
+        modes=([('train',None)] if group in ['B','C'] else [])+[('evaluate',s) for s in (['test','bc8','dev'] if group in ['B','C'] else ['test','bc8'])]
+        for mode,split in modes:
+            operations.append({'operation_id':c['condition_id']+'.'+mode+('.'+split if split else ''),'condition_id':c['condition_id'],'group':group,'mode':mode,'split':split,
+                'condition_ref':ref(prepared/'conditions'/(c['condition_id']+'.json')),'condition_sha256':resource_digest(c),
+                'config_ref':ref(prepared/f'configuration.{group}.json'),'config_sha256':resource_digest(config[group]),
+                'bundle_ref':ref(prepared/'data_manifest.PRIVATE.json'),'data_identity':file_sha(prepared/'data_manifest.PRIVATE.json'),
+                'paths':{'model':str(model_path),'tokenizer':str(tokenizer_path),'revision':c['model_revision']},
+                'asset_receipt_ref':ref(out/'qwen_assets.PRIVATE.json') if group in ['A','B'] else None,'hardware_ref':None,
+                'checkpoint':None,'checkpoint_ref':None,'completion_ref':None,'resume':None,'resume_checkpoint_ref':None,'execution_status':'PENDING_HARDWARE_VALIDATION',
+                'depends_on':[c['condition_id']+'.train.selected_checkpoint'] if mode=='evaluate' and group in ['B','C'] else [],
+                'canonical_reservation':None,'formal_authorisation':None,'allocation_id':None})
+    (out/'formal_operations.PRIVATE.jsonl').write_text(''.join(canonical(x)+'\n' for x in operations))
     disabled={'formal_contract':'formal-governance-v2','contract':'bp1-execution/v1','executable':False,'synthetic':False,'repository_commit':commit,
         'formal_refs':{'protocol':ref(prepared/'formal_protocol.lock.json'),'matrix':ref(prepared/'formal_experiment_matrix.jsonl',encoding='jsonl'),'dataset':ref(prepared/'data_manifest.PRIVATE.json'),'environment':ref(environment)},
         'formal_binding':{'protocol_sha256':lock['sha256'],'matrix_sha256':file_sha(prepared/'formal_experiment_matrix.jsonl'),'dataset_sha256':file_sha(prepared/'data_manifest.PRIVATE.json'),'environment_sha256':file_sha(environment)},
         'formal_conditions':[],'approval':None,'resource_reservation':None,'runtime_measurements':None,'missing_dependencies':missing,'canonical_ledger':CANONICAL_LEDGER,
+        'prepared_operation_specifications':ref(out/'formal_operations.PRIVATE.jsonl',encoding='jsonl'),'prepared_operations':len(operations),
+        'allocation_assignment':'No allocations created; select measured bounded subsets of complete operation specifications only after formal authorisation',
         'condition_manifests':str(prepared/'conditions'),'model_configs':{g:ref(prepared/f'configuration.{g}.json') for g in ['A','B','C']},'submission_script':str(repository/'scripts/slurm/bp1_formal_v2.sbatch'),
         'next_binding_rule':'Use matrix identity+config+bundle+exact hardware/asset receipts in formal_conditions after fresh canonical authorisation; disabled file cannot execute.'}
     write_json(out/'formal_execution_handoff.json',disabled)
@@ -154,7 +206,7 @@ def finish(root,repository):
             {'action':'incorporate existing matching profiling receipts','implementation':'formal_governance_v2.validate_profile_measurement; never rerun accepted tests'},
             {'action':'resolve missing model/dependency assets','manifest':str(out/'acquisition_handoff.PRIVATE.json')},
             {'action':'authorise and bind formal workload','manifest':str(out/'expected_workload.PRIVATE.json'),'GPU_submission_authorised_now':False}],
-        'required_files':{str(p):file_sha(p) for p in [prepared/'formal_protocol.lock.json',prepared/'formal_experiment_matrix.jsonl',prepared/'data_manifest.PRIVATE.json',root/'tokens/token_statistics.PRIVATE.json',out/'formal_readiness.json',out/'formal_execution_handoff.json']}}
+        'required_files':{str(p):file_sha(p) for p in [prepared/'formal_protocol.lock.json',prepared/'formal_experiment_matrix.jsonl',prepared/'data_manifest.PRIVATE.json',root/'token_statistics.PRIVATE.json',out/'formal_readiness.json',out/'formal_execution_handoff.json']}}
     write_json(out/'formal_resume_manifest.json',resume)
     report=f'''# 正式三组实验准备交接
 
@@ -167,7 +219,7 @@ def finish(root,repository):
 
 ## B. 实现与验证
 P1：冻结 schema/候选复用、当前 inferable v2 prompt、动态完整矩阵、逐条件独立 seed13；旧 mixed adapter/few-shot/多模型/多种子排除。
-P2：真实共享 SQLite、全部条件索引、gold/input 分离、数据与源文件哈希、leakage、标签统计、Qwen 全训练 token 统计与既有评价 token receipt 复用、BiomedBERT 全文 span/window 对齐均通过。未截断任何输入；长度超限 IDs 留 BP1。
+P2：真实共享 SQLite、全部条件索引、gold/input 分离、数据与源文件哈希、leakage、标签统计、Qwen 全训练 token 统计与既有评价 token receipt 复用、BiomedBERT 全文与同一指令/类别定义的完整窗口统计、span 对齐均通过。未截断任何输入；长度超限 IDs 留 BP1。
 P3：实际 A/B/C gated 训练/推理入口、NF4 parity、assistant-only loss、联合 encoder heads、checkpoint/optimizer/scheduler/RNG/cursor、独立初始化与显式续跑实现；CPU/mock 不能证明 GPU 可行。保守 executor 支持 microbatch1/累积16、推理 batch1；更大 batch 不能仅改配置后视为验收。
 P4：统一类型/谓词/strict assertion 与合法共同空间投影，完整固定分母；模型格式错误仍是科学结果，缺失执行与模型错误分开。
 P5：复用 canonical 预算账本，只读汇总；科学状态 journal 无独立预算；新增禁用 BP1 脚本、正式 purpose 门禁、精确身份/资产/硬件回执和成本接口。没有 sbatch GPU 调用。

@@ -5,6 +5,8 @@ the model. Token windows retain every source token; repeated overlap tokens
 are averaged before pooling, so overlap does not silently reweight mentions.
 """
 from __future__ import annotations
+import functools,json
+from schema_study.joint_contract import canonical,identity,mark_source
 
 
 def window_ranges(length, width=510, overlap=64):
@@ -21,8 +23,7 @@ def window_ranges(length, width=510, overlap=64):
 def align_mentions(offsets, mentions, text_length):
     """Map every supplied half-open mention; never use its gold type or ID."""
     result=[]
-    for mention in mentions:
-        start,end=mention['start'],mention['end']
+    for start,end in sorted({(m['start'],m['end']) for m in mentions}):
         if not 0 <= start < end <= text_length:raise ValueError('Invalid source span')
         ids=[i for i,(a,b) in enumerate(offsets) if b>a and a<end and b>start]
         if not ids:raise ValueError('Mention has no source tokens')
@@ -32,9 +33,8 @@ def align_mentions(offsets, mentions, text_length):
     return result
 
 
-def encode_document(tokenizer, example, *, max_length=512, overlap=64):
+def _encode_text(tokenizer,text,max_length,overlap):
     if not tokenizer.is_fast:raise ValueError('Offset-capable fast tokenizer required')
-    text=example['source_text']
     encoded=tokenizer(text,add_special_tokens=False,truncation=False,
                       return_offsets_mapping=True)
     ids=list(encoded['input_ids']); offsets=list(encoded['offset_mapping'])
@@ -55,11 +55,85 @@ def encode_document(tokenizer, example, *, max_length=512, overlap=64):
         if len(positions)!=len(chunk) or len(built)>max_length:raise ValueError('Window identity mismatch')
         windows.append({'input_ids':built,'source_start':start,'source_end':end,
                         'source_positions':positions})
-    return {'windows':windows,'source_token_count':len(ids),'source_token_ids':ids,
-            'offset_mapping':offsets,
+    return {'windows':windows,'token_count':len(ids),'input_ids':ids,'offset_mapping':offsets,
+            'processed_tokens':sum(len(w['input_ids']) for w in windows),'window_count':len(windows)}
+
+
+def schema_text(messages):
+    """Preserve exact frozen instruction/definition strings, without source/gold."""
+    if not isinstance(messages,list) or len(messages)!=2 or [x.get('role') for x in messages]!=['system','user']:
+        raise ValueError('Canonical two-message schema conditioning is required')
+    if not isinstance(messages[0].get('content'),str) or not messages[0]['content']:raise ValueError('Missing frozen instructions')
+    payload=json.loads(messages[1]['content'])
+    if not isinstance(payload,dict) or set(payload)!={'source','entity_categories','predicate_categories'} or not isinstance(payload['source'],str):
+        raise ValueError('Unrecognised schema input or hidden supervision')
+    for key in ['entity_categories','predicate_categories']:
+        categories=payload[key]
+        if not categories or any(set(c)!={'label','definition'} or not isinstance(c['label'],str) or not c['label'] or not isinstance(c['definition'],str) or not c['definition'] for c in categories):
+            raise ValueError('Every schema label needs its exact frozen definition')
+        if len({c['label'] for c in categories})!=len(categories):raise ValueError('Duplicate schema label')
+    return canonical({'system':messages[0]['content'],'entity_categories':payload['entity_categories'],
+                      'predicate_categories':payload['predicate_categories']})
+
+
+@functools.lru_cache(maxsize=128)
+def _cached_schema(tokenizer,text,max_length,overlap):
+    encoded=_encode_text(tokenizer,text,max_length,overlap)
+    return {**encoded,'schema_sha256':identity(text),'cache_policy':'token_ids_only_no_learned_states'}
+
+
+def encode_schema(tokenizer,messages,*,max_length=512,overlap=64):
+    """Token-only schema cache; every neural forward still computes full gradients."""
+    return _cached_schema(tokenizer,schema_text(messages),max_length,overlap)
+
+
+def encode_source(tokenizer,example,*,max_length=512,overlap=64):
+    text=example['source_text'];encoded=_encode_text(tokenizer,text,max_length,overlap)
+    offsets=encoded['offset_mapping']
+    return {'windows':encoded['windows'],'source_token_count':encoded['token_count'],'source_token_ids':encoded['input_ids'],
+            'offset_mapping':offsets,'source_processed_tokens':encoded['processed_tokens'],'source_window_count':encoded['window_count'],
             'mentions_a':align_mentions(offsets,example['mentions_a'],len(text)),
             'mentions_b':align_mentions(offsets,example['mentions_b'],len(text)),
             'truncated':False,'window_policy':'all_tokens_overlap_mean_v1'}
+
+
+def encode_document(tokenizer,example,*,max_length=512,overlap=64):
+    source=encode_source(tokenizer,example,max_length=max_length,overlap=overlap)
+    schema=encode_schema(tokenizer,example['messages'],max_length=max_length,overlap=overlap)
+    payload=json.loads(example['messages'][1]['content'])
+    expected=mark_source(example['source_text'],sorted({(m['start'],m['end']) for m in example['mentions_a']}),
+                         sorted({(m['start'],m['end']) for m in example['mentions_b']}))
+    if payload['source']!=expected:raise ValueError('Encoder/Qwen source or supplied boundaries differ')
+    for key,categories in [('entity_labels','entity_categories'),('predicate_labels','predicate_categories')]:
+        if key in example and example[key]!=[c['label'] for c in payload[categories]]:
+            raise ValueError('Prediction head labels differ from supplied schema definitions')
+    return {**source,'schema_windows':schema['windows'],'schema_token_count':schema['token_count'],
+            'schema_processed_tokens':schema['processed_tokens'],'schema_window_count':schema['window_count'],
+            'schema_sha256':schema['schema_sha256'],'schema_cache_policy':schema['cache_policy'],
+            'total_processed_tokens':source['source_processed_tokens']+schema['processed_tokens'],
+            'conditioning':'same_frozen_instructions_and_category_definitions_v1'}
+
+
+def check_encoder_limits(encoded,runtime):
+    """Enforce measured logical example capacity separately from window length.
+
+    The logical length counts full source + full schema and one CLS/SEP pair
+    per segment. Actual processed tokens additionally include overlapping
+    windows and their own special tokens; no source or schema is truncated.
+    """
+    logical=encoded['source_token_count']+encoded['schema_token_count']+4
+    limit=runtime.get('max_context_tokens')
+    if type(limit) is not int or limit<1:raise ValueError('Missing measured encoder logical context limit')
+    if logical>limit:raise ValueError('Full document plus schema exceeds measured logical context capacity; no truncation')
+    windows=encoded['windows']+encoded['schema_windows']
+    if not windows:raise ValueError('Missing encoder windows')
+    maximum=max(len(w['input_ids']) for w in windows)
+    batched=runtime.get('max_batched_tokens')
+    if batched is not None:
+        if type(batched) is not int or batched<1:raise ValueError('Invalid measured window batch token cap')
+        if maximum>batched:raise ValueError('Actual encoder window exceeds measured batch token capacity')
+    return {'logical_context_tokens':logical,'max_actual_window_tokens':maximum,
+            'processed_tokens_including_overlap':encoded['total_processed_tokens']}
 
 
 def label_targets(target, entity_labels, predicate_labels):
@@ -94,18 +168,23 @@ def build_joint_encoder(base, entity_count, predicate_count, *, dropout=.1):
             self.predicate_head=nn.Linear(hidden*5,predicate_count)
         def forward(self, encoded):
             device=next(self.parameters()).device
-            accum=None;counts=torch.zeros(encoded['source_token_count'],device=device)
-            for window in encoded['windows']:
-                ids=torch.tensor([window['input_ids']],device=device)
-                hidden=self.encoder(input_ids=ids,attention_mask=torch.ones_like(ids)).last_hidden_state[0]
-                selected=hidden[window['source_positions']]
-                if accum is None:accum=torch.zeros((encoded['source_token_count'],selected.shape[-1]),device=device,dtype=selected.dtype)
-                indices=torch.arange(window['source_start'],window['source_end'],device=device)
-                accum=accum.index_add(0,indices,selected)
-                counts.index_add_(0,indices,torch.ones_like(indices,dtype=counts.dtype))
-            if accum is None or bool((counts==0).any()):raise ValueError('Incomplete full-document coverage')
-            states=accum/counts[:,None].to(accum.dtype)
-            context=states.mean(0)
+            def encode_segment(windows,length):
+                accum=None;counts=torch.zeros(length,device=device)
+                for window in windows:
+                    ids=torch.tensor([window['input_ids']],device=device)
+                    hidden=self.encoder(input_ids=ids,attention_mask=torch.ones_like(ids)).last_hidden_state[0]
+                    selected=hidden[window['source_positions']]
+                    if accum is None:accum=torch.zeros((length,selected.shape[-1]),device=device,dtype=selected.dtype)
+                    indices=torch.arange(window['source_start'],window['source_end'],device=device)
+                    accum=accum.index_add(0,indices,selected)
+                    counts.index_add_(0,indices,torch.ones_like(indices,dtype=counts.dtype))
+                if accum is None or bool((counts==0).any()):raise ValueError('Incomplete segment coverage')
+                return accum/counts[:,None].to(accum.dtype)
+            states=encode_segment(encoded['windows'],encoded['source_token_count'])
+            schema_states=encode_segment(encoded['schema_windows'],encoded['schema_token_count'])
+            # Same definition information is available to all groups. Different
+            # segment lengths do not implicitly change source/schema weighting.
+            context=(states.mean(0)+schema_states.mean(0))/2
             def pool(mentions):
                 # Equal mention weights, then equal subword weights within mention.
                 return torch.stack([states[indices].mean(0) for indices in mentions]).mean(0)

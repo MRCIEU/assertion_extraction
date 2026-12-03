@@ -233,16 +233,26 @@ def expected_workload(matrix, dataset, token_statistics, configurations):
     require(all(type(counts.get(s)) is int and counts[s] > 0 for s in required_splits), 'Complete dataset counts required')
     require({x['group'] for x in matrix} == {'A', 'B', 'C'}
             and len({x['condition_id'] for x in matrix}) == len(matrix), 'Complete unique matrix required')
+    cells = {x['granularity'] for x in matrix}
+    require(all({x['granularity'] for x in matrix if x['group'] == group} == cells for group in ('A', 'B', 'C')),
+            'All groups must cover identical canonical cells')
     qt = {x['condition']: x for x in token_statistics['qwen_training']}
     qe = {(x['condition'], x['split']): x for x in token_statistics['qwen_evaluation']}
     require(len(qt) == len(token_statistics['qwen_training']) and len(qe) == len(token_statistics['qwen_evaluation']),
             'Duplicate token statistics')
-    enc = token_statistics['encoder']; require('status' not in enc, 'Encoder token measurements unavailable')
+    encoder_by_condition = token_statistics.get('encoder_by_condition')
+    if encoder_by_condition is not None:
+        require(isinstance(encoder_by_condition, dict) and set(encoder_by_condition) == cells,
+                'Condition-specific encoder measurements must cover the full matrix')
+    else:
+        require('status' not in token_statistics['encoder'], 'Encoder token measurements unavailable')
     rows = []
     for condition in matrix:
         group, cell = condition['group'], condition['granularity']
         cfg = configurations[group]; sci, runtime = cfg['scientific'], cfg['runtime']
         require(sci['group'] == group, 'Configuration group mismatch')
+        enc = encoder_by_condition[cell] if encoder_by_condition is not None else token_statistics['encoder']
+        require('status' not in enc, 'Encoder condition token measurements unavailable')
         train = None
         if group in ('B', 'C'):
             epochs, batch = sci['epochs'], sci['effective_batch_size']
@@ -303,6 +313,7 @@ def expected_workload(matrix, dataset, token_statistics, configurations):
         rows.append({'condition_id': condition['condition_id'], 'group': group, 'granularity': cell,
                      'configuration_sha256': digest(cfg), 'training': train, 'formal_evaluation': evaluations,
                      'development_reporting_evaluation': development,
+                     'encoder_token_basis': 'full_source_plus_condition_schema' if encoder_by_condition is not None else 'legacy_encoder_receipt',
                      'automatic_execution_authorised': False})
     totals = {}
     for group in ('A', 'B', 'C'):
@@ -377,13 +388,29 @@ def validate_formal_binding(plan, refs, *, now=None):
 
 def execution_inputs(spec, refs):
     """Resolve exact condition/config/asset inputs before any model can load."""
-    condition = read_bound(spec['condition_ref']); config = read_bound(spec['config_ref'])
-    require(digest(condition) == spec['condition_sha256'] and digest(config) == spec['config_sha256'],
-            'Condition/config content binding differs')
+    manifest = read_bound(spec['condition_ref']); config = read_bound(spec['config_ref'])
     canonical = next((x for x in refs['matrix'] if x['condition_id'] == spec['condition_id']), None)
     require(canonical is not None, 'Condition outside formal matrix')
-    require({k: v for k, v in condition.items() if k not in ('entity_labels', 'predicate_labels')} == canonical,
-            'Condition differs from canonical matrix')
+    extras = {'bundle', 'splits', 'training_split', 'evaluation_splits', 'gold_input',
+              'few_shot_examples', 'materialized_shared_database'}
+    require(isinstance(manifest, dict) and set(canonical) <= set(manifest) <= set(canonical) | extras
+            and all(manifest.get(k) == v for k, v in canonical.items()), 'Condition differs from canonical matrix')
+    if 'bundle' in manifest:
+        require(manifest['bundle'] == spec['bundle_ref'], 'Prepared condition bundle differs')
+    if 'splits' in manifest:
+        require(set(manifest['splits']) == set(refs['dataset']['counts'])
+                and all(manifest['splits'][s]['examples'] == n for s, n in refs['dataset']['counts'].items()),
+                'Prepared condition split coverage differs')
+    for key, expected in [('training_split', None if canonical['group'] == 'A' else 'biored/train'),
+                          ('evaluation_splits', ['biored/test', 'bc8/bc8']), ('gold_input', False), ('few_shot_examples', 0)]:
+        if key in manifest:
+            require(manifest[key] == expected, 'Prepared condition metadata changed: '+key)
+    if 'materialized_shared_database' in manifest:
+        require(manifest['materialized_shared_database'] == refs['dataset']['database']['path'],
+                'Prepared condition database differs')
+    condition = copy.deepcopy(canonical)
+    require(digest(condition) == spec['condition_sha256'] and digest(config) == spec['config_sha256'],
+            'Condition/config content binding differs')
     schema = refs['dataset']['schema']
     entities = next(x['categories'] for x in schema['levels'] if x['level_id'] == condition['entity_level'])
     predicates = next(x['categories'] for x in schema['predicate_levels'] if x['level_id'] == condition['predicate_level'])
@@ -393,6 +420,7 @@ def execution_inputs(spec, refs):
     require(spec['data_identity'] == refs['_formal_binding']['dataset_sha256'], 'Runtime data identity differs')
     from schema_study.formal_tracks_v2 import validate_configuration
     validate_configuration(config, condition['group'], executing=True)
+    verify_checkpoint_receipts(spec, condition, config)
     hardware = read_bound(spec['hardware_ref'])
     require(hardware.get('status') == 'VALIDATED' and hardware.get('synthetic') is False
             and hardware.get('configuration_sha256') == digest(config)
@@ -410,6 +438,52 @@ def execution_inputs(spec, refs):
     for item in assets['files']:
         require(Path(item['path']).is_absolute() and file_hash(item['path']) == item['sha256'], 'Model/tokenizer file changed')
     return condition, config
+
+
+def verify_checkpoint_receipts(spec, condition, configuration):
+    """Pin prior weights to the exact files manifest in this formal approval.
+
+    A self-consistent checkpoint inventory alone is not an authority. These
+    reference hashes are part of the exact approved formal_conditions payload.
+    The model executor subsequently hashes every declared payload before loading.
+    """
+    mode, group = spec['mode'], condition['group']
+    if mode == 'train':
+        require(spec.get('checkpoint') is None, 'Training cannot carry an evaluation adapter/checkpoint')
+        path_value = spec.get('resume'); reference = spec.get('resume_checkpoint_ref')
+        if path_value is None:
+            require(reference is None, 'Fresh training cannot carry a resume receipt')
+            return
+    elif group in ('B', 'C'):
+        path_value = spec.get('checkpoint'); reference = spec.get('checkpoint_ref')
+        require(path_value is not None, 'Supervised evaluation requires a selected checkpoint')
+    else:
+        require(spec.get('checkpoint') is None and spec.get('checkpoint_ref') is None,
+                'Zero-shot must not carry learned checkpoints')
+        return
+    require(isinstance(path_value, (str, Path)) and Path(path_value).is_absolute(), 'Absolute checkpoint path required')
+    root = Path(path_value).resolve()
+    require(isinstance(reference, dict) and Path(reference.get('path', '')).resolve() == root/'files.json',
+            'Checkpoint receipt does not bind this exact checkpoint directory')
+    files = read_bound(reference)
+    required = {'header.json', 'training_state.pt'} | ({'model.pt'} if group == 'C'
+                else {'adapter/adapter_model.safetensors', 'adapter/adapter_config.json'})
+    require(isinstance(files, dict) and required <= set(files), 'Approved checkpoint manifest lacks required payloads')
+    for name, value in files.items():
+        require(isinstance(name, str) and not Path(name).is_absolute() and (root/name).resolve().is_relative_to(root)
+                and isinstance(value, str) and HEX64.fullmatch(value), 'Unsafe checkpoint manifest entry')
+    require(file_hash(root/'header.json') == files['header.json'], 'Checkpoint header differs from approved manifest')
+    header = json.loads((root/'header.json').read_text())
+    from schema_study.formal_tracks_v2 import condition_identity
+    expected = condition_identity(condition, configuration, spec['data_identity'])
+    require(header.get('format') == 'formal-three-track-checkpoint-v2' and header.get('binding') == expected
+            and header.get('resume_boundary') == 'completed_optimizer_step', 'Checkpoint scientific identity/boundary differs')
+    if mode == 'evaluate':
+        completion = read_bound(spec.get('completion_ref'))
+        require(completion.get('status') == 'completed' and completion.get('binding') == expected
+                and isinstance(completion.get('selected_checkpoint'), str)
+                and Path(completion['selected_checkpoint']).resolve() == root,
+                'Evaluation checkpoint is not the approved completed training selection')
 
 
 _TOKEN = object()

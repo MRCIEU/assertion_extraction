@@ -13,6 +13,8 @@ from schema_study.formal_governance_v2 import (
     resource_snapshot, retry_disposition, submission_argv, validate_formal_binding,
     file_hash,
     expected_workload,
+    execution_inputs,
+    verify_checkpoint_receipts,
 )
 from schema_study.resource_contract import ResourceError, digest
 from schema_study.joint_contract import identity
@@ -150,6 +152,45 @@ class FormalGovernanceTests(unittest.TestCase):
         rows = read_bound({'path': str(path), 'sha256': file_hash(path), 'encoding': 'jsonl'})
         self.assertEqual([r['group'] for r in rows], ['A','B','C'])
 
+    def test_execution_inputs_preserve_labels_already_in_canonical_matrix(self):
+        from schema_study.formal_tracks_v2 import configurations
+        cfg = configurations()['A']; cfg['runtime'].update(hardware_validated=True, max_context_tokens=128, max_new_tokens=16)
+        condition = {'condition_id': 'A.E0.P0', 'group': 'A', 'entity_level': 'E0', 'predicate_level': 'P0',
+                     'entity_labels': ['Entity'], 'predicate_labels': ['Related'], 'model_revision': cfg['scientific']['revision']}
+        def bound(name, value):
+            path = self.root/name; atomic_json(path, value)
+            return {'path': str(path), 'sha256': file_hash(path)}
+        data_ref = bound('dataset.json', {'synthetic': True})
+        env_hash = 'e'*64
+        paths = {'model': str(self.root/'model'), 'tokenizer': str(self.root/'tokenizer'), 'revision': condition['model_revision']}
+        asset = bound('synthetic.asset', {'synthetic': True})
+        spec = {'condition_id': condition['condition_id'], 'mode': 'evaluate', 'condition_ref': bound('condition.json', condition),
+                'config_ref': bound('config.json', cfg), 'condition_sha256': digest(condition), 'config_sha256': digest(cfg),
+                'bundle_ref': data_ref, 'data_identity': data_ref['sha256'], 'paths': paths,
+                'hardware_ref': bound('hardware.json', {'status': 'VALIDATED', 'synthetic': False, 'group': 'A',
+                    'operation': 'evaluate', 'configuration_sha256': digest(cfg), 'environment_sha256': env_hash,
+                    'evidence_sha256': 'f'*64, 'job_id': '999'}),
+                'asset_receipt_ref': bound('assets.json', {'status': 'VERIFIED', 'revision': paths['revision'],
+                    'model_root': paths['model'], 'tokenizer_root': paths['tokenizer'], 'files': [asset]})}
+        refs = {'matrix': [condition], 'dataset': {'schema': {'levels': [{'level_id': 'E0', 'categories': [{'label': 'Entity'}]}],
+                    'predicate_levels': [{'level_id': 'P0', 'categories': [{'label': 'Related'}]}]},
+                    'database': {'path': '/synthetic/data.sqlite'}, 'counts': {'biored/train': 2, 'biored/dev': 1, 'biored/test': 1, 'bc8/bc8': 1}},
+                '_manifest_refs': {'dataset': data_ref}, '_formal_binding': {'dataset_sha256': data_ref['sha256'], 'environment_sha256': env_hash}}
+        self.assertEqual(execution_inputs(spec, refs), (condition, cfg))
+        prepared_manifest = {**condition, 'bundle': data_ref, 'splits': {s: {'examples': n} for s,n in refs['dataset']['counts'].items()},
+                             'training_split': None, 'evaluation_splits': ['biored/test','bc8/bc8'], 'gold_input': False,
+                             'few_shot_examples': 0, 'materialized_shared_database': '/synthetic/data.sqlite'}
+        spec['condition_ref'] = bound('condition.json', prepared_manifest)
+        self.assertEqual(execution_inputs(spec, refs), (condition, cfg))
+        for changed in [{**prepared_manifest, 'unknown_extra': True},
+                        {**prepared_manifest, 'bundle': {**data_ref, 'sha256': 'f'*64}},
+                        {**prepared_manifest, 'few_shot_examples': 5}]:
+            spec['condition_ref'] = bound('condition.json', changed)
+            with self.assertRaises(ResourceError): execution_inputs(spec, refs)
+        changed = {**condition, 'entity_labels': ['Other']}
+        spec['condition_ref'] = bound('condition.json', changed); spec['condition_sha256'] = digest(changed)
+        with self.assertRaisesRegex(ResourceError, 'canonical matrix'): execution_inputs(spec, refs)
+
     def test_full_workload_counts_rounding_development_and_no_invented_decode(self):
         from schema_study.formal_tracks_v2 import configurations
         counts = {'biored/train': 18725, 'biored/dev': 6007, 'biored/test': 200, 'bc8/bc8': 800}
@@ -180,6 +221,72 @@ class FormalGovernanceTests(unittest.TestCase):
         self.assertEqual(expected_workload(matrix, {'counts': counts}, stats, cfg)['totals']['A']['formal_evaluation_output_tokens_bound'], 100000)
         stats['qwen_evaluation'][0]['input']['count'] -= 1
         with self.assertRaises(ResourceError): expected_workload(matrix, {'counts': counts}, stats, cfg)
+
+    def test_encoder_schema_specific_lengths_override_old_source_only_receipt(self):
+        from schema_study.formal_tracks_v2 import configurations
+        counts = {'biored/train': 17, 'biored/dev': 3, 'biored/test': 2, 'bc8/bc8': 4}
+        matrix = [{'condition_id': g+'.'+cell.replace('/', '.'), 'group': g, 'granularity': cell}
+                  for g in ['A','B','C'] for cell in ['E0/P0','E1/P0']]
+        qt = [{'condition': cell, 'measured': True, 'input': {'count': 17, 'total': 170},
+               'output_target': {'count': 17, 'total': 34}, 'sequence': {'count': 17, 'total': 204, 'max': 100}}
+              for cell in ['E0/P0','E1/P0']]
+        qe = [{'condition': cell, 'split': split, 'input': {'count': n, 'total': n*10, 'max': 100}}
+              for cell in ['E0/P0','E1/P0'] for split,n in counts.items() if split != 'biored/train']
+        base = {s: {'input': {'count': n, 'total': n*8, 'max': 700},
+                    'processed_tokens_with_window_overlap': {'count': n, 'total': n*12, 'max': 800}}
+                for s,n in counts.items()}
+        second = copy.deepcopy(base)
+        for row in second.values():
+            row['input']['total'] *= 2; row['processed_tokens_with_window_overlap']['total'] *= 3
+        stats = {'qwen_training': qt, 'qwen_evaluation': qe, 'encoder': {'status': 'historical_source_only'},
+                 'encoder_by_condition': {'E0/P0': base, 'E1/P0': second}}
+        result = expected_workload(matrix, {'counts': counts}, stats, configurations())
+        c = result['totals']['C']
+        self.assertEqual(c['training_allocation_forward_tokens'], (17+3)*12*10*4)
+        self.assertEqual(c['formal_evaluation_processed_input_tokens'], (2+4)*12*4)
+        self.assertEqual(c['optimizer_steps'], 40)
+        del stats['encoder_by_condition']['E1/P0']
+        with self.assertRaisesRegex(ResourceError, 'full matrix'):
+            expected_workload(matrix, {'counts': counts}, stats, configurations())
+
+    def test_supervised_checkpoint_requires_independent_manifest_and_selected_completion(self):
+        from schema_study.formal_tracks_v2 import configurations, condition_identity, checkpoint_header
+        condition = {'condition_id': 'C.E0.P0', 'group': 'C'}; cfg = configurations()['C']; data = 'd'*64
+        checkpoint = self.root/'checkpoint'; checkpoint.mkdir()
+        expected = condition_identity(condition, cfg, data)
+        atomic_json(checkpoint/'header.json', checkpoint_header(expected, 2, 1, 0, 20, 'e'*64))
+        (checkpoint/'model.pt').write_bytes(b'synthetic-not-weights')
+        (checkpoint/'training_state.pt').write_bytes(b'synthetic-not-state')
+        files = {p.name: file_hash(p) for p in checkpoint.iterdir()}
+        atomic_json(checkpoint/'files.json', files)
+        bound = {'path': str(checkpoint/'files.json'), 'sha256': file_hash(checkpoint/'files.json')}
+        completion = self.root/'completion.json'; atomic_json(completion, {'status': 'completed', 'binding': expected, 'selected_checkpoint': str(checkpoint)})
+        spec = {'mode': 'evaluate', 'checkpoint': str(checkpoint), 'checkpoint_ref': bound, 'data_identity': data,
+                'completion_ref': {'path': str(completion), 'sha256': file_hash(completion)}}
+        verify_checkpoint_receipts(spec, condition, cfg)
+        with self.assertRaises(ResourceError): verify_checkpoint_receipts({**spec, 'checkpoint_ref': None}, condition, cfg)
+        with self.assertRaises(ResourceError): verify_checkpoint_receipts({**spec, 'completion_ref': None}, condition, cfg)
+        wrong = self.root/'wrong_completion.json'; atomic_json(wrong, {'status': 'completed', 'binding': expected, 'selected_checkpoint': str(self.root/'different')})
+        with self.assertRaisesRegex(ResourceError, 'selection'):
+            verify_checkpoint_receipts({**spec, 'completion_ref': {'path': str(wrong), 'sha256': file_hash(wrong)}}, condition, cfg)
+        resume = {'mode': 'train', 'resume': str(checkpoint), 'resume_checkpoint_ref': bound, 'data_identity': data}
+        verify_checkpoint_receipts(resume, condition, cfg)
+        with self.assertRaises(ResourceError): verify_checkpoint_receipts({**resume, 'resume_checkpoint_ref': None}, condition, cfg)
+        # Changing both payload header and its self-inventory cannot bypass the approval's old files.json hash.
+        atomic_json(checkpoint/'header.json', checkpoint_header(expected, 3, 1, 16, 20, 'e'*64))
+        files['header.json'] = file_hash(checkpoint/'header.json'); atomic_json(checkpoint/'files.json', files)
+        with self.assertRaisesRegex(ResourceError, 'Bound file changed'): verify_checkpoint_receipts(resume, condition, cfg)
+
+    def test_qlora_checkpoint_receipt_must_pin_adapter_payloads(self):
+        from schema_study.formal_tracks_v2 import configurations, condition_identity, checkpoint_header
+        condition = {'condition_id': 'B.E0.P0', 'group': 'B'}; cfg = configurations()['B']; data = 'd'*64
+        root = self.root/'B'; root.mkdir()
+        atomic_json(root/'header.json', checkpoint_header(condition_identity(condition, cfg, data), 1, 0, 16, 2, 'e'*64))
+        (root/'training_state.pt').write_bytes(b'synthetic')
+        atomic_json(root/'files.json', {p.name: file_hash(p) for p in root.iterdir()})
+        spec = {'mode': 'train', 'resume': str(root), 'data_identity': data,
+                'resume_checkpoint_ref': {'path': str(root/'files.json'), 'sha256': file_hash(root/'files.json')}}
+        with self.assertRaisesRegex(ResourceError, 'required payloads'): verify_checkpoint_receipts(spec, condition, cfg)
 
     def test_retry_never_automatic_and_attempt_exhaustion(self):
         for failure in ['oom', 'cuda', 'node_fail', 'infrastructure', 'parser']:

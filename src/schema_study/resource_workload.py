@@ -7,6 +7,48 @@ from collections import Counter, defaultdict
 from schema_study.resource_contract import COUNTERS, PER_ITEM, digest, integer, require, validate_approval
 
 
+FORMAL_TASK_VERSION = 'formal-three-groups/2.0.0'
+
+
+def classification_unit(unit):
+    """Only the explicit current C contract may use non-language training targets."""
+    selected = unit.get('formal_group') == 'C' or unit.get('target_kind') == 'classification_heads'
+    if selected:
+        require(unit.get('formal_group') == 'C' and unit.get('task_version') == FORMAL_TASK_VERSION
+                and unit.get('target_kind') == 'classification_heads', 'Incomplete formal C classification contract')
+    return selected
+
+
+def compile_formal_units(unit_descriptors, measured_items, *, identity_scope=None):
+    """Compile exact measured formal descriptors into existing resource contracts.
+
+    Each repeated training/selection presentation needs its own item_id. C
+    descriptors use formal_group=C, task_version=formal-three-groups/2.0.0,
+    target_kind=classification_heads. Their training items use role=training;
+    per-epoch dev forward items use role=development_selection, never sft_train.
+    C measurements count ALL processed window tokens as input_tokens, carry the
+    largest individual window in max_window_tokens, and keep language targets
+    and generated output at zero. Training measurements additionally include
+    classification_targets (two entity targets plus predicate-head elements).
+
+    This function neither measures tokens nor grants resources. Callers must
+    provide actual tokenizer measurements and freeze the returned task/tokens
+    alongside the canonical dataset/configuration provenance before approval.
+    """
+    units = list(unit_descriptors); measurements = list(measured_items)
+    require(units, 'No formal unit descriptors')
+    require(all(u.get('task_version') == FORMAL_TASK_VERSION and u.get('formal_group') in ('A', 'B', 'C') for u in units),
+            'Only current formal A/B/C descriptors are supported')
+    if identity_scope is None:
+        identity_scope = {k: units[0]['identity'][k] for k in ('tokenizer', 'prompt', 'entity_schema', 'predicate_schema')}
+    conditions = {digest(i['condition']): i['condition'] for u in units for i in u['items']}
+    task = {'version': 'resource-task-v1', 'frozen': True, 'identity_scope': identity_scope,
+            'conditions': list(conditions.values()), 'units': units}
+    tokens = {'version': 'resource-tokens-v1', 'measured': True, 'task_sha256': digest(task),
+              'identity_scope': identity_scope, 'items': measurements}
+    return {'task': task, 'tokens': tokens, 'workload': combine_manifests(task, tokens)}
+
+
 def combine_manifests(task, tokens):
     """A owns atomic chunks and conditions; B supplies exact final-template counts.
 
@@ -32,6 +74,7 @@ def combine_manifests(task, tokens):
         require(unit["kind"] in {"inference", "training"}, "Unknown workload kind")
         require(unit.get("items"), "Empty work unit")
         require(unit.get("identity"), "Missing full execution identity")
+        classifier = classification_unit(unit)
         for k, v in task["identity_scope"].items():
             require(unit["identity"].get(k) == v, "Unit/token identity mismatch")
         steps = integer(unit.get("training_steps", 0), "training_steps")
@@ -42,6 +85,8 @@ def combine_manifests(task, tokens):
         totals = {k: 0 for k in COUNTERS}
         totals["training_steps"] = steps
         details, own_conditions = [], {}
+        classifier_counts = {'classification_targets': 0, 'development_selection_requests': 0,
+                             'development_selection_input_tokens': 0, 'training_input_tokens': 0}
         for item in unit["items"]:
             item_id = item["item_id"]
             require(item_id in measured, "Missing measured token counts")
@@ -49,8 +94,23 @@ def combine_manifests(task, tokens):
             all_items.add(item_id)
             condition = item["condition"]
             require(condition in expected_conditions, "Unexpected matrix condition")
-            expected_kind = "training" if condition["setting"] == "sft_train" else "inference"
-            require(unit["kind"] == expected_kind, "Learning setting mismatch")
+            role = item.get('role', 'training' if unit['kind'] == 'training' else 'inference')
+            dev_selection = role == 'development_selection'
+            if classifier:
+                if unit['kind'] == 'training':
+                    require(role in ('training', 'development_selection'), 'Invalid C training item role')
+                    expected_split, expected_setting = ('dev', 'sft_eval') if dev_selection else ('train', 'sft_train')
+                    require(condition['dataset'] == 'biored' and condition['split'] == expected_split
+                            and condition['setting'] == expected_setting, 'Formal C training/selection split or setting mismatch')
+                else:
+                    require(role == 'inference' and condition['setting'] == 'sft_eval'
+                            and (condition['dataset'], condition['split']) in {('biored', 'dev'), ('biored', 'test'), ('bc8', 'bc8')},
+                            'Formal C inference scope mismatch')
+            else:
+                require(not dev_selection, 'Development selection role requires explicit formal C training contract')
+                expected_kind = "training" if condition["setting"] == "sft_train" else "inference"
+                require(unit["kind"] == expected_kind, "Learning setting mismatch")
+                require(role == expected_kind, 'Ordinary token item role differs from learning setting')
             conditions.add(digest(condition))
             own_conditions[digest(condition)] = condition
             m = measured[item_id]
@@ -59,19 +119,48 @@ def combine_manifests(task, tokens):
             require(m["schema_prefix_tokens"] <= m["input_tokens"], "Prefix exceeds input")
             require(m["output_tokens_expected"] <= m["output_tokens_max"], "Expected generation exceeds cap")
             require(all(isinstance(m.get(k), str) and len(m[k]) == 64 for k in ("input_sha256", "schema_prefix_sha256")), "Token sequence hashes missing")
-            is_train = unit["kind"] == "training"
-            require((m["output_tokens_max"] == 0 and m["target_tokens"] > 0) if is_train else m["target_tokens"] == 0,
-                    "Training/generation token roles mixed")
+            is_train = unit["kind"] == "training" and not dev_selection
+            if classifier:
+                require(m['target_tokens'] == m['output_tokens_max'] == m['output_tokens_expected'] == 0,
+                        'Classification heads cannot be counted as generated or language target tokens')
+                require(1 <= integer(m.get('max_window_tokens'), 'max_window_tokens', 1) <= m['input_tokens'],
+                        'Actual C window token bound missing or inconsistent')
+                n_targets = integer(m.get('classification_targets', 0), 'classification_targets')
+                require(n_targets >= 2 if is_train else n_targets == 0,
+                        'Training needs classification targets; selection/inference has no training targets')
+                if 'classification_targets' in item:
+                    require(item['classification_targets'] == n_targets, 'Measured classification target count differs from task')
+                if 'role' in m:
+                    require(m['role'] == role, 'Measured role differs from task')
+                classifier_counts['classification_targets'] += n_targets
+                if dev_selection:
+                    classifier_counts['development_selection_requests'] += 1
+                    classifier_counts['development_selection_input_tokens'] += m['input_tokens']
+                elif is_train:
+                    classifier_counts['training_input_tokens'] += m['input_tokens']
+            else:
+                require(m.get('role', role) == role, 'Measured role differs from task')
+                require((m["output_tokens_max"] == 0 and m["target_tokens"] > 0) if is_train else m["target_tokens"] == 0,
+                        "Training/generation token roles mixed")
             totals["training_examples" if is_train else "requests"] += 1
             totals["input_tokens"] += m["input_tokens"]
             totals["output_tokens"] += m["output_tokens_max"]
             totals["target_tokens"] += m["target_tokens"]
-            details.append({**m, "condition": condition})
+            details.append({**m, "condition": condition, **({'role': role, 'classification_targets': n_targets} if classifier else {})})
+        if classifier:
+            require(len({(c['entity'], c['predicate']) for c in own_conditions.values()}) == 1,
+                    'One independent C condition per atomic unit; development projection must match training')
+        if classifier and unit['kind'] == 'training':
+            require(totals['training_examples'] > 0 and totals['training_steps'] <= totals['training_examples'],
+                    'C training unit must contain actual training presentations for its optimizer steps')
+        metadata = ({'formal_group': unit['formal_group'], 'task_version': unit['task_version'],
+                     'target_kind': unit['target_kind'], **classifier_counts} if classifier else {})
         units.append({"unit_id": unit["unit_id"], "kind": unit["kind"], "identity": unit["identity"],
                       "depends_on": unit.get("depends_on", []), "conditions": list(own_conditions.values()),
                       **totals, "max_input_tokens_per_request": max(r["input_tokens"] for r in details),
                       "max_output_tokens_per_request": max(r["output_tokens_max"] for r in details),
-                      "max_sequence_tokens": max(r["input_tokens"] + r["target_tokens"] + r["output_tokens_max"] for r in details), "items": details})
+                      "max_sequence_tokens": max(r['max_window_tokens'] if classifier else r["input_tokens"] + r["target_tokens"] + r["output_tokens_max"] for r in details),
+                      "items": details, **metadata})
     require(set(all_items) == set(measured), "Unexpected token measurements")
     require(conditions == {digest(c) for c in expected_conditions}, "Scientific matrix incomplete; no silent condition removal")
     known = {u["unit_id"] for u in units}
@@ -102,7 +191,7 @@ def summarize_workload(workload):
             c = item["condition"]
             cell = "|".join(c[k] for k in ("dataset", "split", "setting", "entity", "predicate"))
             row = by_cell[cell]
-            row["training_examples" if unit["kind"] == "training" else "requests"] += 1
+            row["training_examples" if unit["kind"] == "training" and item.get('role') != 'development_selection' else "requests"] += 1
             row["input_tokens"] += item["input_tokens"]
             row["expected_generated_tokens"] += item["output_tokens_expected"]
             row["training_target_tokens"] += item["target_tokens"]
@@ -154,6 +243,11 @@ def estimate_wave(units, scenario):
         require(digest(units[0]["identity"]) in scenario.get("measured_identity_sha256", []), "Throughput measured for another execution identity")
         limit = integer(scenario.get("measured_max_sequence_tokens"), "measured sequence limit", 1)
         require(max(u["max_sequence_tokens"] for u in units) <= limit, "Measured throughput does not cover these sequence lengths")
+        if any(classification_unit(u) for u in units):
+            processed_limit = integer(scenario.get('measured_max_processed_tokens_per_request'),
+                                      'measured processed-token limit', 1)
+            require(max(u['max_input_tokens_per_request'] for u in units) <= processed_limit,
+                    'Measured encoder throughput does not cover full-document window work')
     items = [i for u in units for i in u["items"]]
     inputs = sum(i["input_tokens"] for i in items)
     target = sum(i["target_tokens"] for i in items)
@@ -163,7 +257,15 @@ def estimate_wave(units, scenario):
         lengths[i["schema_prefix_sha256"]] = i["schema_prefix_tokens"]
     saved = sum((n - 1) * lengths[k] for k, n in prefix_counts.items()) * cache if kind == {"inference"} else 0
     if kind == {"training"}:
-        compute = (inputs + target) / scenario["training_tokens_per_second"]
+        selection_inputs = sum(i['input_tokens'] for i in items if i.get('role') == 'development_selection')
+        if selection_inputs:
+            require(all(classification_unit(u) for u in units), 'Development forward cost requires C units')
+            forward_rate = scenario.get('encoder_forward_tokens_per_second')
+            require(isinstance(forward_rate, (int, float)) and not isinstance(forward_rate, bool)
+                    and math.isfinite(forward_rate) and forward_rate > 0, 'C development forward throughput absent')
+            compute = (inputs - selection_inputs + target) / scenario['training_tokens_per_second'] + selection_inputs / forward_rate
+        else:
+            compute = (inputs + target) / scenario["training_tokens_per_second"]
         cap_compute = compute
     else:
         compute = (inputs - saved) / scenario["prefill_tokens_per_second"] + sum(i["output_tokens_expected"] for i in items) / scenario["decode_tokens_per_second"]

@@ -90,7 +90,7 @@ def describe_protocol(schema,candidates):
         'multilabel':'all annotated positive labels mapped and deduplicated at requested predicate cut',
         'unsupported':'frozen explicit entity residual; out-of-annotation-scope pairs excluded upstream, not negative',
         'candidate_prior':candidates.get('selection_information'),
-        'context':'full title + release separator + abstract, identical content across groups; encoder uses declared full-document windows, never gold-directed cropping',
+        'context':'full title + release separator + abstract, identical content across groups; encoder retains full source and the same frozen instruction/category definitions in separate full-coverage windows with equal document/schema context pooling; never gold-directed cropping',
         'schema_id':schema['schema_id'],'entity_levels':[x['level_id'] for x in schema['levels']],
         'predicate_levels':[x['level_id'] for x in schema['predicate_levels']],
         'valid_cells':[e+'/'+p for e,p in cells],
