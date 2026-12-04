@@ -80,7 +80,7 @@ def validate_runtime_plan(plan,refs):
     q=refs['proposal'];require(q['execution_id']==plan['execution_id'] and q['identity']==plan['resource_identity'],'Readiness binding differs')
     validate_proposal(refs['approval'],q);bind_workload(refs['approval'],q,refs['workload'])
     require(plan['panel_sha256']==digest(refs['panel']) and plan['role'] in ('A','B','C','B_eval','C_eval'),'Panel/role differs')
-    if plan.get('attention_policy') or plan.get('selected_case_indices') is not None or refs['approval'].get('attention_recovery_extension'):
+    if plan.get('activation_policy') or plan.get('attention_policy') or plan.get('selected_case_indices') is not None or refs['approval'].get('attention_recovery_extension'):
         from schema_study.execution.attention_recovery_contract import validate_plan
         validate_plan(plan,refs)
     for case in refs['panel']['cases']:

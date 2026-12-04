@@ -103,6 +103,9 @@ def execute_child(gate,index,stage,out):
     if gate.plan.get('attention_policy'):
         from schema_study.execution.attention_memory import install
         install(model,out)
+    if gate.plan.get('activation_policy'):
+        from schema_study.execution.checkpoint_input_storage import install as install_storage
+        install_storage(model,out)
     precision=collections_precision(model)
     atomic_json(out/'load.PRIVATE.json',{'seconds':load,'asset_verification_seconds':verify_seconds,'memory':memory(torch),'parameters':precision,'training':training})
     if not training:
