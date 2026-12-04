@@ -15,6 +15,7 @@ def context(path,*,child=False):
     from schema_study.execution.slurm_accounting import SlurmAccounting
     path=pathlib.Path(path);plan=json.loads(path.read_text());refs={k:read_bound(v) for k,v in plan['readiness_refs'].items()}
     validate_runtime_plan(plan,refs);plan['_manifest_sha256']=_file_hash(path)
+    if plan.get('attention_policy'):os.environ['CUBLAS_WORKSPACE_CONFIG']=':4096:8'
     repository=pathlib.Path(__file__).resolve().parents[3]
     require(str(repository)==plan['repository'],'Wrong execution checkout')
     require(subprocess.check_output([plan['git_executable'],'-C',str(repository),'rev-parse','HEAD'],text=True).strip()==plan['repository_commit'],'Code commit changed')
@@ -73,6 +74,8 @@ def execute_child(gate,index,stage,out):
     for item in case['assets']['files']:require(_file_hash(item['path'])==item['sha256'],'Model asset changed')
     verify_seconds=time.perf_counter()-verify_start
     import torch
+    if gate.plan.get('attention_policy'):
+        torch.use_deterministic_algorithms(True);torch.backends.cudnn.benchmark=False;torch.backends.cudnn.deterministic=True
     torch.cuda.reset_peak_memory_stats();torch.cuda.synchronize();start=time.perf_counter()
     training=gate.plan['role'] in ('B','C')
     adapter=None;checkpoint=None
@@ -97,6 +100,9 @@ def execute_child(gate,index,stage,out):
     model,tokenizer=load_runtime(case['condition'],case['configuration'],case['paths'],gate,training=training,adapter=adapter,readiness=True)
     if checkpoint is not None and case['group']=='C':model.load_state_dict(torch.load(checkpoint/'model.pt',map_location='cpu',weights_only=True),strict=True)
     torch.cuda.synchronize();load=time.perf_counter()-start
+    if gate.plan.get('attention_policy'):
+        from schema_study.execution.attention_memory import install
+        install(model,out)
     precision=collections_precision(model)
     atomic_json(out/'load.PRIVATE.json',{'seconds':load,'asset_verification_seconds':verify_seconds,'memory':memory(torch),'parameters':precision,'training':training})
     if not training:
@@ -202,6 +208,7 @@ def main():
     signal.signal(signal.SIGUSR1,stop);signal.signal(signal.SIGTERM,stop)
     if args.case is not None:
         require(args.stage is not None and 0<=args.case<len(gate.refs['panel']['cases']),'Bad child stage')
+        if plan.get('selected_case_indices') is not None:require(args.case in plan['selected_case_indices'] and args.stage in ('reference','resume'),'Unselected recovery child')
         gate.case=gate.refs['panel']['cases'][args.case];gate(gate.case['condition'],'evaluate' if plan['role'] in ('A','B_eval','C_eval') else 'train',gate.case['configuration'])
         out=root/f'case-{args.case:02d}-{args.stage}';out.mkdir(exist_ok=False)
         try:execute_child(gate,args.case,args.stage,out)
@@ -217,7 +224,9 @@ def main():
             from schema_study.execution.bp1_execution import time_seconds
             deadline=time.monotonic()+time_seconds(job['TimeLimit'])-time_seconds(job['RunTime'])
             comparisons=[]
-            for i,case in enumerate(gate.refs['panel']['cases']):
+            selected=plan.get('selected_case_indices',list(range(len(gate.refs['panel']['cases']))))
+            for i in selected:
+                case=gate.refs['panel']['cases'][i]
                 stages=['inference'] if plan['role'] in ('A','B_eval','C_eval') else ['reference','resume']
                 for stage in stages:
                     require(deadline-time.monotonic()>180,'Insufficient bounded allocation time for next child')
@@ -227,7 +236,7 @@ def main():
                     a=json.loads((root/f'case-{i:02d}-reference/step-02.PRIVATE.json').read_text());b=json.loads((root/f'case-{i:02d}-resume/step-02.PRIVATE.json').read_text())
                     keys=['losses','parameter_sha256','optimizer_sha256','scheduler','torch_rng_sha256','cuda_rng_sha256','all_rng_sha256']
                     comparisons.append({'case_index':i,'exact_resume':all(a[k]==b[k] for k in keys),'different_fields':[k for k in keys if a[k]!=b[k]]})
-            atomic_json(root/'completion.PRIVATE.json',{'complete':True,'role':plan['role'],'cases':len(gate.refs['panel']['cases']),'resume_comparisons':comparisons,'formal_training_complete':False,'formal_predictions':False})
+            atomic_json(root/'completion.PRIVATE.json',{'complete':True,'role':plan['role'],'cases':len(selected),'selected_case_indices':selected,'resume_comparisons':comparisons,'formal_training_complete':False,'formal_predictions':False})
             require(all(x['exact_resume'] for x in comparisons),'Strict QLoRA checkpoint recovery acceptance failed')
             atomic_json(root/'runtime.PRIVATE.json',{'stage':'complete','complete':True,'failed':False})
     except BaseException as e:
