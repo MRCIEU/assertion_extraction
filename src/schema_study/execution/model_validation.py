@@ -26,6 +26,8 @@ def context(path,*,child=False):
     return gate,SlurmAccounting(refs['profile'])
 
 def check_device_environment(gate,out):
+    from schema_study.execution.quantization_environment import activate_bitsandbytes, verify_bitsandbytes_discovery
+    activate_bitsandbytes(gate.refs["bnb"])
     from schema_study.execution.bp1_execution import slurm_fields, scheduler_allocation_check, allocation_check
     from schema_study.execution.scientific_environment import verify_runtime, verify_large_binaries
     from schema_study.execution.cuda_probe import probe
@@ -33,11 +35,11 @@ def check_device_environment(gate,out):
     job=slurm_fields(subprocess.check_output([refs['profile']['scheduler_executables']['scontrol'],'show','job',gate.job_id,'-o'],text=True))
     scheduler_allocation_check(plan,job,dict(os.environ))
     core=verify_runtime(refs['environment'])
+    discovery=verify_bitsandbytes_discovery(refs['bnb'])
+    atomic_json(out/'quantization_environment.PRIVATE.json',discovery)
     diagnostics=probe(tensor_test=False);require(diagnostics['cuda_init']['success'],'CUDA initialisation failed')
     allocation_check(plan,job,dict(os.environ),diagnostics['devices']);verify_large_binaries(core)
     receipt=refs['bnb']
-    for item in receipt['files']:require(_file_hash(item['path'])==item['sha256'],'Isolated dependency changed')
-    sys.path.insert(0,receipt['target'])
     import bitsandbytes as bnb,torch
     require(bnb.__version__=='0.48.2' and pathlib.Path(bnb.__file__).is_relative_to(receipt['target']),'Wrong bitsandbytes import')
     atomic_json(out/'runtime_allocation.PRIVATE.json',{'job':job,'diagnostics':diagnostics,'torch':torch.__version__,'bitsandbytes':bnb.__version__,
