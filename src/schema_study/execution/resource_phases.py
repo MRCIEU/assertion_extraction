@@ -8,7 +8,7 @@ def validate_project(grant, approval, *, now=None):
         require(isinstance(grant.get(k),str) and grant[k].strip(), 'Missing project authority')
     require(grant.get('project_id') == approval['project_id'] and grant.get('ledger_path') == approval['ledger_path'], 'Project grant identity differs')
     require(type(grant.get('total_gpu_seconds')) is int and grant['total_gpu_seconds'] > 0, 'Independent project ceiling required')
-    require(type(grant.get('max_concurrency')) is int and 1<=grant['max_concurrency']<=4, 'Unsupported project concurrency')
+    require(type(grant.get('max_concurrency')) is int and 1<=grant['max_concurrency']<=6, 'Unsupported project concurrency')
     require(timestamp(grant['valid_until']) > timestamp(grant['valid_from']), 'Invalid project grant lifetime')
     if now is not None:
         require(timestamp(grant['valid_from']) <= timestamp(now) < timestamp(grant['valid_until']), 'Project approval expired or inactive')

@@ -345,7 +345,7 @@ def _verify_checkpoint(path):
     if 'header.json' not in files or 'training_state.pt' not in files:raise ValueError('Incomplete checkpoint manifest')
 
 
-def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data_identity,resume=None):
+def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data_identity,resume=None,stop_after_step=None):
     """Independent full-condition fit; save only at completed accumulation boundaries."""
     group=configuration['scientific']['group'];validate_configuration(configuration,group,executing=True)
     if group not in ('B','C'):raise ValueError('Only B/C train')
@@ -384,6 +384,7 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
                  {'params':[p for n,p in named if 'bias' in n.lower() or 'norm' in n.lower()],'weight_decay':0.}]
             optimizer=torch.optim.AdamW(groups,lr=s['learning_rate'],betas=tuple(s['betas']),eps=s['epsilon'])
         steps_per_epoch=math.ceil(len(train_rows)/s['effective_batch_size']);total_steps=steps_per_epoch*s['epochs']
+        if stop_after_step is not None and (type(stop_after_step) is not int or not 0<stop_after_step<=total_steps or stop_after_step%steps_per_epoch):raise ValueError('Invalid bounded training stop')
         order_hash=identity([[x['example_id'] for x in ordered_examples(train_rows,s['seed'],e)] for e in range(s['epochs'])])
         scheduler=get_linear_schedule_with_warmup(optimizer,math.floor(total_steps*s['warmup_ratio']),total_steps)
         step=start_epoch=start_cursor=0;best=best_step=best_checkpoint=None;checkpoint=Path(resume) if resume else None
@@ -434,6 +435,9 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
                     best_checkpoint=str((root/'checkpoints'/('step-%08d'%step)).resolve())
             checkpoint=_save_checkpoint(root/'checkpoints',checkpoint_header(binding,step,epoch+1,0,total_steps,order_hash,best_score=best,best_step=best_step,best_checkpoint=best_checkpoint),model,optimizer,scheduler,group,torch)
             if group=='C':atomic_json(root/'best.json',{'step':best_step,'score':best,'checkpoint':best_checkpoint,'selection':'BioRED_dev_positive_micro_f1'})
+            if stop_after_step is not None and step>=stop_after_step and step<total_steps:
+                result={'binding':binding,'status':'paused_at_epoch_checkpoint','resume_checkpoint':str(checkpoint),'completed_steps':step,'total_steps':total_steps,'formal_training_complete':False}
+                atomic_json(root/'continuation.json',result);return result
             model.train()
         selected=Path(best_checkpoint) if group=='C' else checkpoint
         _verify_checkpoint(selected)
@@ -536,7 +540,7 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
 
 
 def run_condition(bundle_path,condition,configuration,paths,output,gate,*,mode,split=None,
-                  data_identity,checkpoint=None,resume=None,partition=None):
+                  data_identity,checkpoint=None,resume=None,partition=None,stop_after_step=None):
     """Common governed dispatch. Bundle loader remains the sole population owner."""
     from schema_study.design.study_package import iter_examples
     if mode=='train':
@@ -544,7 +548,7 @@ def run_condition(bundle_path,condition,configuration,paths,output,gate,*,mode,s
         return train(condition,configuration,paths,
             iter_examples(bundle_path,condition,'train',include_target=True),
             iter_examples(bundle_path,condition,'dev',include_target=True),
-            output,gate,data_identity=data_identity,resume=resume)
+            output,gate,data_identity=data_identity,resume=resume,stop_after_step=stop_after_step)
     if mode in ('infer','evaluate'):
         if split not in ('dev','test','bc8'):raise ValueError('Explicit formal evaluation split required')
         from schema_study.execution.accepted_runtime import partition_rows

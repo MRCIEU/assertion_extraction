@@ -154,6 +154,9 @@ def execute_child(gate,index,stage,out):
     binding=condition_identity(case['condition'],cfg,gate.plan['panel_sha256']);order_hash=digest([r['example_id'] for r in case['rows']]);first=0
     if stage=='resume':
         original=pathlib.Path(gate.plan['output_dir'])/f'case-{index:02d}-reference/checkpoints/step-00000001'
+        if gate.plan.get('external_resume'):
+            reference=gate.plan['external_resume'];read_bound(reference)
+            original=pathlib.Path(reference['path']).parent
         t=time.perf_counter();header=_load_checkpoint(original,binding,total,order_hash,model,optimizer,scheduler,group,torch)
         require(header['step']==1 and header['cursor']==16,'Wrong optimizer resume boundary');first=1
         atomic_json(out/'resume.PRIVATE.json',{'checkpoint':str(original),'manifest_sha256':_file_hash(original/'files.json'),'seconds':time.perf_counter()-t,'header':header})

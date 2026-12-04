@@ -652,7 +652,7 @@ def main():
             output = Path(plan['output_dir'])/digest([spec['condition_id'], spec['mode'], spec.get('split'), spec.get('partition')])
             run_condition(spec['bundle_ref']['path'], condition, config, spec['paths'], output, gate,
                           mode=spec['mode'], split=spec.get('split'), data_identity=spec['data_identity'],
-                          checkpoint=spec.get('checkpoint'), resume=spec.get('resume'), partition=spec.get('partition'))
+                          checkpoint=spec.get('checkpoint'), resume=spec.get('resume'), partition=spec.get('partition'), stop_after_step=spec.get('stop_after_step'))
 
 
 if __name__ == '__main__':

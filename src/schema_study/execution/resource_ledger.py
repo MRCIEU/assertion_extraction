@@ -457,6 +457,10 @@ class ResourceLedger:
             phase_open=sum(e['state'] in OPEN for k,e in data['entries'].items()
                            if data['version']!='resource-ledger-v2.1' or data['entry_phases'][k]==digest(self.approval))
             require(phase_open < self.approval['max_concurrency'], "Phase concurrency exceeded")
+            if data['version']=='resource-ledger-v2.1':
+                project=effective_project(data)
+                require(summary['outstanding_gpu_seconds']+cost<=project.get('maximum_outstanding_gpu_seconds',project['total_gpu_seconds']), 'Project outstanding reservation ceiling exceeded')
+                require(proposal['walltime_seconds']<=project.get('maximum_single_allocation_seconds',proposal['walltime_seconds']), 'Project allocation duration exceeded')
             require(cost <= summary["remaining_gpu_seconds"], "Project GPU budget exceeded")
             require(cost <= summary["phase_remaining_gpu_seconds"], "Phase GPU budget exceeded")
             for field in COUNTERS:

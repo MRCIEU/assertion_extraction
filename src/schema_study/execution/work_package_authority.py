@@ -22,6 +22,9 @@ def validate_authority(data, approval, *, now):
     if ref is None:
         return None
     grant = bound_document(ref)
+    if grant.get('version') == 'native-study-authority-v1':
+        from schema_study.execution.native_authority import validate_authority as check
+        return check(data,approval,grant,now=now)
     if grant.get('version') == 'wpf0c-delegated-authority-v1':
         from schema_study.execution.encoder_validation_contract import validate_authority as check
         return check(data,approval,grant,now=now)
@@ -66,6 +69,8 @@ def validate_authority(data, approval, *, now):
 def delegated_profile_permitted(data, approval, profile, *, now):
     """Only walltime can differ from an already permitted resource profile."""
     grant = validate_authority(data, approval, now=now)
+    if grant and grant.get('version')=='native-study-authority-v1':
+        return digest(profile) in grant['permitted_profile_sha256']
     if grant and grant.get('version')=='wpf0c-delegated-authority-v1':
         from schema_study.execution.validation_recovery import reduced_profile_permitted
         return reduced_profile_permitted(data,approval,profile,grant)
@@ -88,6 +93,9 @@ def validate_derived_attempt(data, approval, profile, workload, proposal, *, now
     grant = validate_authority(data, approval, now=now or utc_now())
     if grant is None:
         return
+    if grant.get('version') == 'native-study-authority-v1':
+        from schema_study.execution.native_authority import validate_attempt
+        return validate_attempt(data,approval,profile,workload,proposal,grant,now=now or utc_now())
     if grant.get('version') == 'wpf0c-delegated-authority-v1':
         from schema_study.execution.encoder_validation_contract import validate_attempt
         return validate_attempt(data,approval,profile,workload,proposal,grant,now=now or utc_now())

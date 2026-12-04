@@ -53,7 +53,7 @@ def validate_approval(approval, *, now=None, executable=True):
     require(approval.get("version") == "resource-approval-v1", "Unknown approval version")
     for key in ("approval_id", "project_id", "budget_id", "authority", "statement", "validity_scope"):
         require(isinstance(approval.get(key), str) and bool(approval[key].strip()), f"Missing {key}")
-    require(integer(approval.get("max_concurrency"), "max concurrency", 1) <= 4, "Concurrency exceeds supported bound")
+    require(integer(approval.get("max_concurrency"), "max concurrency", 1) <= 6, "Concurrency exceeds supported bound")
     cpu = approval.get("synthetic_cpu_only") is True
     require(integer(approval.get("max_gpus"), "max GPUs") == (0 if cpu else 1), "GPU scope mismatch")
     if cpu:
