@@ -13,6 +13,9 @@ def validate_plan(plan,refs):
     validate_proposal(refs['approval'],refs['proposal']);bind_workload(refs['approval'],refs['proposal'],refs['workload'])
     require(refs['approval']['budget_class']=='qlora_validation' and refs['approval']['native_validation_plan']=={k:plan[k] for k in ('native_validation','panel_sha256','selected_case','external_resume','reference_step')},'Validation approval differs')
     require(digest(refs['panel'])==plan['panel_sha256'] and plan['role']=='B','Validation panel differs')
+    from schema_study.execution.runtime_binding import profile_resources
+    require(plan['resources']==profile_resources(refs['profile'],plan['mode'],plan['gpu_profile']), 'Validation resource profile differs')
+    require(plan['resource_identity']==refs['proposal']['identity'] and plan['execution_id']==refs['proposal']['execution_id'], 'Validation execution identity differs')
     case=refs['panel']['cases'][plan['selected_case']]
     require(len(case['rows'])==32 and case['formal_schedule_steps']==1171,'Two formal optimiser-step workload required')
     require(case['condition']['granularity']==('E5/P3' if plan['native_validation']=='restore' else 'E2/P3'),'Wrong native validation condition')
