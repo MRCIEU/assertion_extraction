@@ -342,6 +342,10 @@ def read_predictions(path):
     if not path.is_dir():
         yield from read_jsonl(path)
         return
+    if (path / "INCREMENTAL_PREDICTIONS.json").exists():
+        from schema_study.preservation.prediction_storage import iter_incremental
+        yield from iter_incremental(path)
+        return
     if (path / "PACKED_PREDICTIONS.json").exists():
         from schema_study.preservation.prediction_storage import iter_packed
         yield from iter_packed(path)

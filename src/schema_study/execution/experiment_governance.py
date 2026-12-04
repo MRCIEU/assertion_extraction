@@ -581,6 +581,14 @@ def formal_runtime_context(manifest_path):
         job = slurm_fields(subprocess.check_output([refs['profile']['scheduler_executables']['scontrol'], 'show', 'job', job_id, '-o'], text=True))
         scheduler_allocation_check(plan, job, dict(os.environ))
         from schema_study.execution.scientific_environment import verify_runtime, verify_large_binaries
+        # Bind isolated quantization before verify_runtime imports Transformers/PEFT.
+        groups = {x['group'] for x in plan['formal_conditions']}
+        if groups & {'A', 'B'}:
+            from schema_study.execution.quantization_environment import activate_bitsandbytes
+            activate_bitsandbytes(refs['quantization'])
+        if groups & {'B', 'C'}:
+            from schema_study.execution.encoder_validation import deterministic_execution
+            deterministic_execution()
         core = verify_runtime(refs['environment'])
         from schema_study.execution.cuda_probe import probe
         diagnostics = probe(tensor_test=False)
@@ -641,10 +649,10 @@ def main():
         for spec in plan['formal_conditions']:
             condition, config = execution_inputs(spec, gate.refs)
             gate.select_condition(spec)
-            output = Path(plan['output_dir'])/digest([spec['condition_id'], spec['mode'], spec.get('split')])
+            output = Path(plan['output_dir'])/digest([spec['condition_id'], spec['mode'], spec.get('split'), spec.get('partition')])
             run_condition(spec['bundle_ref']['path'], condition, config, spec['paths'], output, gate,
                           mode=spec['mode'], split=spec.get('split'), data_identity=spec['data_identity'],
-                          checkpoint=spec.get('checkpoint'), resume=spec.get('resume'))
+                          checkpoint=spec.get('checkpoint'), resume=spec.get('resume'), partition=spec.get('partition'))
 
 
 if __name__ == '__main__':

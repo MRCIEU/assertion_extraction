@@ -4,6 +4,7 @@ No source files are removed. Partial/unaccepted inference remains resumable in
 the original store. Offsets retain exact raw bytes, including multiline JSON.
 """
 import hashlib
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -71,3 +72,105 @@ def pack_predictions(source, destination, acceptance_ref, records_per_shard=1000
     require(sum(1 for _ in iter_packed(pending))==len(names), 'Packed readback failed')
     sync_dir(pending);os.rename(pending,destination);sync_dir(destination.parent)
     return destination
+
+
+class IncrementalPredictionStore:
+    """Transactional lossless record packing; one SQLite file, no raw-file retirement.
+
+    The outer execution claim remains the sole writer authority. DELETE journal
+    mode avoids shared-memory/WAL assumptions on the parallel filesystem. Each
+    record commits with FULL synchronisation before generation may continue.
+    """
+    def __init__(self, root, binding):
+        import sqlite3
+        self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True);self.binding=binding
+        marker=self.root/'INCREMENTAL_PREDICTIONS.json'
+        expected={'version':'incremental-lossless-v1','binding':binding,'database':'predictions.sqlite'}
+        require(not self.root.is_symlink(), 'Linked prediction root')
+        if marker.exists():require(json.loads(marker.read_text())==expected,'Prediction binding differs')
+        else:
+            require(not list(self.root.glob('*.json')) and not (self.root/'predictions.sqlite').exists(), 'Existing output cannot be converted implicitly')
+            atomic(marker,expected)
+        require(not (self.root/'predictions.sqlite').is_symlink(),'Linked prediction container')
+        with self.connect() as db:
+            db.execute('CREATE TABLE IF NOT EXISTS records (name TEXT PRIMARY KEY, raw BLOB NOT NULL, sha256 TEXT NOT NULL)')
+        sync_dir(self.root)
+
+    @contextmanager
+    def connect(self):
+        import sqlite3
+        db=sqlite3.connect(self.root/'predictions.sqlite')
+        db.execute('PRAGMA journal_mode=DELETE');db.execute('PRAGMA synchronous=FULL')
+        try:
+            yield db
+            db.commit()
+        except BaseException:
+            db.rollback();raise
+        finally:db.close()
+
+    def contains(self, example_id):
+        with self.connect() as db:
+            row=db.execute('SELECT raw,sha256 FROM records WHERE name=?',(identity(example_id)+'.json',)).fetchone()
+        if row is None:return False
+        _checked_record(identity(example_id)+'.json',*row,self.binding)
+        return True
+
+    def put_raw(self, name, raw, checksum):
+        _checked_record(name,raw,checksum,self.binding)
+        import sqlite3
+        try:
+            with self.connect() as db:db.execute('INSERT INTO records VALUES (?,?,?)',(name,raw,checksum))
+        except sqlite3.IntegrityError as error:raise ValueError('Duplicate prediction commit') from error
+
+    def put(self, example_id, record):
+        from schema_study.design.joint_contract import canonical
+        raw=(canonical({**record,'example_id':example_id,'request_id':example_id,'binding':self.binding})+'\n').encode()
+        self.put_raw(identity(example_id)+'.json',raw,hashlib.sha256(raw).hexdigest())
+
+    def import_resume(self, resume):
+        inventory=bound(resume['manifest']);source=Path(resume['root'])
+        require(inventory['binding']==self.binding and Path(inventory['root']).resolve()==source.resolve(),'Resume identity differs')
+        if inventory.get('format')=='incremental-prediction-resume-v1':
+            require(digest(source/'predictions.sqlite')==inventory['database_sha256'],'Resume container changed')
+            rows=_incremental_raw(source)
+        else:
+            rows=((name,(source/name).read_bytes(),sha) for name,sha in inventory['files'].items())
+        for name,raw,sha in rows:
+            value=_checked_record(name,raw,sha,self.binding)
+            if self.contains(value['example_id']):
+                with self.connect() as db:old=db.execute('SELECT sha256 FROM records WHERE name=?',(name,)).fetchone()[0]
+                require(old==sha,'Conflicting resumed record');continue
+            self.put_raw(name,raw,sha)
+        atomic(self.root/'resume_provenance.json',resume)
+
+
+def _checked_record(name,raw,checksum,binding):
+    require(Path(name).name==name and hashlib.sha256(raw).hexdigest()==checksum,'Changed prediction bytes')
+    row=json.loads(raw);rid=row.get('example_id')
+    require(rid and name==identity(rid)+'.json' and row.get('request_id')==rid and row.get('binding')==binding,'Prediction correspondence differs')
+    return row
+
+
+def _incremental_raw(root):
+    import sqlite3
+    root=Path(root);marker=json.loads((root/'INCREMENTAL_PREDICTIONS.json').read_text())
+    require(marker['version']=='incremental-lossless-v1' and marker['database']=='predictions.sqlite','Unknown prediction container')
+    path=root/'predictions.sqlite';require(path.is_file() and not path.is_symlink(),'Missing/linked prediction container')
+    db=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)
+    try:
+        require(db.execute('PRAGMA quick_check').fetchone()==('ok',),'Prediction database integrity failure')
+        for name,raw,sha in db.execute('SELECT name,raw,sha256 FROM records ORDER BY name'):
+            _checked_record(name,raw,sha,marker['binding']);yield name,raw,sha
+    finally:db.close()
+
+
+def iter_incremental(root):
+    for _,raw,_ in _incremental_raw(root):yield json.loads(raw)
+
+
+def incremental_snapshot(root):
+    root=Path(root).resolve();marker=json.loads((root/'INCREMENTAL_PREDICTIONS.json').read_text())
+    files={name:sha for name,_,sha in _incremental_raw(root)}
+    return {'format':'incremental-prediction-resume-v1','root':str(root),'binding':marker['binding'],
+            'files':files,'database_sha256':digest(root/'predictions.sqlite'),
+            'existing_failures_are_retained':True,'automatic_retries_authorised':False}

@@ -1,7 +1,7 @@
 """New-checkpoint publication and conservative retention preparation.
 
-No production deletion entry point is provided. The retirement transaction is
-exercisable only on explicitly synthetic temporary-directory fixtures. All
+Production retirement requires a separate exact approved transaction and fresh
+replacement/readback evidence; policy approval alone cannot retire files. All
 cooperating publishers/readers use the established POSIX record-lock protocol.
 Existing checkpoints are never migrated or rewritten by this module.
 """
@@ -288,10 +288,31 @@ def retire_synthetic(plan, checkpoint, operation_id, *, interrupt_after_rename=F
     root = Path(plan['root']).resolve()
     require(root.is_relative_to(Path(tempfile.gettempdir()).resolve()), 'Synthetic retirement must stay in OS temporary directory')
     require(read(root / '.retention-scope.json')['synthetic'] is True, 'Real checkpoint deletion is not implemented/authorised')
+    return _retire_transaction(plan, checkpoint, operation_id, interrupt_after_rename=interrupt_after_rename, synthetic=True)
+
+
+def retire_approved(plan, checkpoint, authorisation_ref, *, now=None):
+    """Retire only an exact future formal transaction; never a historical sweep."""
+    from datetime import datetime, timezone
+    grant=bound(authorisation_ref);root=Path(plan['root']).resolve()
+    now=now or datetime.now(timezone.utc)
+    require(grant.get('state')=='approved' and grant.get('purpose')=='formal_new_checkpoint_retirement', 'Exact retirement authority required')
+    require(grant.get('root')==str(root) and grant.get('binding')==plan['binding'] and grant.get('plan_sha256')==plan['plan_sha256'], 'Retirement authority differs')
+    require(str(Path(checkpoint).resolve()) in grant.get('checkpoints',[]), 'Checkpoint not approved for retirement')
+    require(datetime.fromisoformat(grant['valid_from'])<=now<datetime.fromisoformat(grant['valid_until']), 'Retirement authority expired')
+    policy=bound(grant['policy_ref'])
+    require(policy.get('implementation_and_preparation_accepted') is True and policy.get('historical_cleanup_authorised') is False, 'Accepted new-output policy required')
+    require(read(root/'.retention-scope.json')['synthetic'] is False, 'Synthetic root cannot use production authority')
+    return _retire_transaction(plan,checkpoint,grant['operation_id'],synthetic=False,authorisation_ref=authorisation_ref)
+
+
+def _retire_transaction(plan, checkpoint, operation_id, *, interrupt_after_rename=False, synthetic, authorisation_ref=None):
+    root=Path(plan['root']).resolve()
     checkpoint = Path(checkpoint).resolve()
     require(checkpoint.parent == root and checkpoint.name.startswith('step-'), 'Unsafe retirement target')
     require(operation_id and all(c.isalnum() or c in '-_' for c in operation_id), 'Unsafe operation ID')
     with ledger_lock(lock_path(root)):
+        if authorisation_ref is not None:bound(authorisation_ref)
         journal = root / 'retirement_receipts' / (checkpoint.name + '.json')
         quarantine = root / ('.retiring-' + checkpoint.name)
         if journal.exists():
@@ -312,7 +333,7 @@ def retire_synthetic(plan, checkpoint, operation_id, *, interrupt_after_rename=F
             require(item is not None, 'Protected or unvalidated checkpoint')
             receipt = {'version': VERSION, 'operation_id': operation_id, 'state': 'INTENT',
                        'checkpoint_identity': item, 'plan_sha256': plan['plan_sha256'],
-                       'synthetic': True, 'weights_available': True}
+                       'synthetic': synthetic, 'authorisation_ref':authorisation_ref, 'weights_available': True}
             atomic(journal, receipt)
         if checkpoint.exists():
             require(not quarantine.exists(), 'Conflicting quarantine')
@@ -325,3 +346,22 @@ def retire_synthetic(plan, checkpoint, operation_id, *, interrupt_after_rename=F
         receipt.update(state='RETIRED', weights_available=False, retained_provenance=True)
         atomic(journal, receipt); sync_dir(root)
         return receipt
+
+
+def refresh_bound_retention(root):
+    """Refresh rolling protections after publication; never infer restore acceptance.
+
+    An exact policy/dependency/readback binding can be supplied by the approved
+    allocation. Missing or pending readbacks block retirement, not publication.
+    Historical roots without this new binding retain their original behaviour.
+    """
+    root=Path(root);binding=root/'FORMAL_RETENTION_BINDING.json'
+    if not binding.exists():return None
+    contract=read(binding);policy=bound(contract['policy_ref'])
+    required={'rolling latest/previous/best checkpoints','separate accepted final-model exports',
+              'lossless incremental prediction packing','failure retention','protected scientific artifacts'}
+    require(required<=set(policy.get('approved_policy',[])) and policy.get('implementation_and_preparation_accepted') is True,'Accepted retention policy required')
+    plan=retirement_plan(root,contract['dependency_ref'],contract.get('readback_refs',[]))
+    atomic(root/'RETENTION_PLAN.json',plan)
+    # This planner cannot issue a retirement authorisation or new readback proof.
+    return plan

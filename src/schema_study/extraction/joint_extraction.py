@@ -183,7 +183,11 @@ class PredictionStore:
 
 def snapshot_predictions(root):
     """CPU finalizer helper for a completed/interrupted attempt; no retry or writes."""
-    root=Path(root);binding=json.loads((root/'identity.json').read_text())['binding'];files={}
+    root=Path(root)
+    if (root/'INCREMENTAL_PREDICTIONS.json').exists():
+        from schema_study.preservation.prediction_storage import incremental_snapshot
+        return incremental_snapshot(root)
+    binding=json.loads((root/'identity.json').read_text())['binding'];files={}
     for path in sorted(root.glob('*.json')):
         if len(path.stem)!=64:continue
         row=json.loads(path.read_text());rid=row.get('example_id')
@@ -284,7 +288,10 @@ def _save_checkpoint(root,header,model,optimizer,scheduler,group,torch,*,restric
         torch.save({'optimizer':optimizer.state_dict(),'scheduler':scheduler.state_dict(),'rng':rng,
                     'restricted_state':restricted_state},pending/'training_state.pt')
     # Atomic publication and reader locks coexist with restricted tensor-state recovery.
-    return publish(root,header,writer)
+    checkpoint=publish(root,header,writer)
+    from schema_study.preservation.checkpoint_retention import refresh_bound_retention
+    refresh_bound_retention(root)
+    return checkpoint
 
 
 def _load_checkpoint(path,binding,total_steps,order_hash,model,optimizer,scheduler,group,torch,*,restricted_state=False):
@@ -358,7 +365,14 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
         if marker.exists() and json.loads(marker.read_text())['binding']!=binding:raise ValueError('Condition output identity differs')
         if (root/'checkpoints/last.json').exists() and resume is None:raise ValueError('Existing progress requires explicit accepted resume')
         atomic_json(marker,{'binding':binding,'condition':condition,'configuration':configuration})
+        if paths.get('retention_binding'):
+            from schema_study.preservation.checkpoint_retention import bound
+            retention=bound(paths['retention_binding'])
+            if retention.get('binding')!=binding:raise ValueError('Retention belongs to another condition')
+            atomic_json(root/'checkpoints/FORMAL_RETENTION_BINDING.json',retention)
         model,tokenizer=load_runtime(condition,configuration,paths,gate,training=True)
+        from schema_study.execution.accepted_runtime import install_training_repairs
+        repairs = install_training_repairs(model, configuration, root)
         import torch
         from transformers import get_linear_schedule_with_warmup
         s=configuration['scientific'];rt=configuration['runtime'];device=rt['device']
@@ -426,6 +440,8 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
         result={'binding':binding,'status':'completed','selected_checkpoint':str(selected),'total_steps':total_steps,'hardware_runtime':'executed_under_external_gate'}
         atomic_json(root/'completion.json',result);return result
     finally:
+        for restore in reversed(locals().get('repairs', [])):
+            restore()
         claim.unlink(missing_ok=True)
 
 
@@ -468,7 +484,13 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
     model,tokenizer=load_runtime(condition,configuration,paths,gate,adapter=Path(checkpoint)/'adapter' if group=='B' else None)
     import torch
     if group=='C':model.load_state_dict(torch.load(Path(checkpoint)/'model.pt',map_location='cpu',weights_only=True),strict=True)
-    store=PredictionStore(output,identity([binding,str(checkpoint)]));s=configuration['scientific'];rt=configuration['runtime']
+    s=configuration['scientific'];rt=configuration['runtime']
+    if rt.get('prediction_storage') == 'incremental-lossless-v1':
+        from schema_study.preservation.prediction_storage import IncrementalPredictionStore
+        store=IncrementalPredictionStore(output,identity([binding,str(checkpoint)]))
+    elif rt.get('prediction_storage') is None:
+        store=PredictionStore(output,identity([binding,str(checkpoint)]))
+    else:raise ValueError('Unknown prediction storage contract')
     if resume is not None:store.import_resume(resume)
     expected=[];last_grant=None
     for row in examples:
@@ -488,7 +510,7 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
                        max_new_tokens=rt['max_new_tokens'],pad_token_id=tokenizer.pad_token_id,eos_token_id=tokenizer.eos_token_id,**s['generation'])
                     tail=generated[0,len(ids):].tolist();complete=tokenizer.eos_token_id in tail
                     raw=tokenizer.decode(tail,skip_special_tokens=True);parsed=parse_output(raw,row['entity_labels'],row['predicate_labels'],complete=complete)
-                    record={**parsed,'raw_output':raw,'input_tokens':len(ids),'output_tokens':len(tail),'input_sha256':identity(ids)}
+                    record={**parsed,'raw_output':raw,'generated_token_ids':tail,'finish_reason':'eos' if complete else 'length','input_tokens':len(ids),'output_tokens':len(tail),'input_sha256':identity(ids)}
                 else:
                     from schema_study.models.joint_encoder import encode_document, decode_heads, check_encoder_limits
                     encoded=encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap'])
@@ -514,17 +536,19 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
 
 
 def run_condition(bundle_path,condition,configuration,paths,output,gate,*,mode,split=None,
-                  data_identity,checkpoint=None,resume=None):
+                  data_identity,checkpoint=None,resume=None,partition=None):
     """Common governed dispatch. Bundle loader remains the sole population owner."""
     from schema_study.design.study_package import iter_examples
     if mode=='train':
+        if partition is not None:raise ValueError('Training conditions cannot be partitioned')
         return train(condition,configuration,paths,
             iter_examples(bundle_path,condition,'train',include_target=True),
             iter_examples(bundle_path,condition,'dev',include_target=True),
             output,gate,data_identity=data_identity,resume=resume)
     if mode in ('infer','evaluate'):
         if split not in ('dev','test','bc8'):raise ValueError('Explicit formal evaluation split required')
+        from schema_study.execution.accepted_runtime import partition_rows
         return evaluate(condition,configuration,paths,
-            iter_examples(bundle_path,condition,split,include_target=False),output,gate,
+            partition_rows(iter_examples(bundle_path,condition,split,include_target=False),partition),output,gate,
             data_identity=data_identity,checkpoint=checkpoint,resume=resume)
     raise ValueError('Unsupported execution mode')
