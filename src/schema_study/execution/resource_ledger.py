@@ -394,6 +394,7 @@ class ResourceLedger:
         keys={scientific_key(known[u]) for u in proposal['unit_ids']}
         require(not keys.intersection(self._accepted_work(data)), 'Accepted scientific outputs must be reused, not rerun')
         collisions=[]
+        encoder_recovery=self.approval.get('encoder_recovery')
         for key,entry in data['entries'].items():
             if entry['state']=='released':continue
             _,workload=self._entry_context(data,key)
@@ -404,6 +405,12 @@ class ResourceLedger:
                 require({frozen_retry_key(u) for u in prior}=={frozen_retry_key(known[u]) for u in proposal['unit_ids']},
                         'Frozen-input retry changed scientific work')
                 require(not any(u['unit_id'] in data['receipts'] for u in prior),'Accepted scientific outputs must be reused, not rerun')
+            functional_recovery=encoder_recovery is not None and key in attempt['retry_of']
+            if functional_recovery:
+                from schema_study.execution.validation_recovery import validate_encoder_recovery
+                validate_encoder_recovery(encoder_recovery,data=data,approval=self.approval,workload=self.workload,proposal=proposal)
+                collisions.append(key)
+                continue
             if keys.intersection(old) or explicit_rebinding:
                 require(entry['state']=='settled' and entry.get('accounting',{}).get('state') in
                         {'FAILED','CANCELLED','TIMEOUT','NODE_FAIL','OUT_OF_MEMORY','PREEMPTED','BOOT_FAIL','DEADLINE'},

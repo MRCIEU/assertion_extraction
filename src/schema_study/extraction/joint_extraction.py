@@ -225,7 +225,7 @@ def load_runtime(condition,configuration,paths,gate,*,training=False,adapter=Non
     if readiness:
         # A live readiness capability permits testing proposed hardware limits;
         # it never turns those proposed limits into a formal acceptance receipt.
-        from schema_study.execution.model_validation import ReadinessGate
+        from schema_study.execution.readiness_capability import ReadinessGate
         if not isinstance(gate,ReadinessGate) or not gate.active:raise PermissionError('Live WP-F0 readiness capability required')
         validate_configuration(configuration,group,executing=False)
         if configuration['runtime'].get('hardware_validated') is not False:raise ValueError('Readiness must not claim prior hardware acceptance')

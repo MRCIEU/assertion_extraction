@@ -66,6 +66,9 @@ def validate_authority(data, approval, *, now):
 def delegated_profile_permitted(data, approval, profile, *, now):
     """Only walltime can differ from an already permitted resource profile."""
     grant = validate_authority(data, approval, now=now)
+    if grant and grant.get('version')=='wpf0c-delegated-authority-v1':
+        from schema_study.execution.validation_recovery import reduced_profile_permitted
+        return reduced_profile_permitted(data,approval,profile,grant)
     if grant and grant.get('version') in ('wp2a-delegated-authority-v1','wpf0-delegated-authority-v1','wpf0c-delegated-authority-v1'):
         return digest(profile) in grant['permitted_profile_sha256']
     if not grant or 'walltime_adjustment_within_project_envelope' not in grant['allowed_actions']:

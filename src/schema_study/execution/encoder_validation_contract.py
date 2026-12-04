@@ -36,11 +36,14 @@ def validate_authority(data,approval,grant,*,now):
 
 def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
     require(approval['delegated_workload']=='C-combined' and proposal.get('logical_workloads')==['C-combined'],'Wrong workload')
-    require(digest(profile) in grant['permitted_profile_sha256'],'Profile not permitted')
+    from schema_study.execution.validation_recovery import reduced_profile_permitted, validate_encoder_recovery
+    require(reduced_profile_permitted(data,approval,profile,grant),'Profile not permitted')
     resource=profile['compatible_resources_by_mode']['lora'][proposal['gpu_profile']]
     require(resource['gres']=='gpu:rtx_3090:1' and resource['account']==SITE_ACCOUNT and resource['partition']=='gpu' and resource['qos']=='normal' and resource['cpus']==4 and resource['memory_mib']==32768 and resource['min_gpu_memory_mib']==23000 and resource['gpus']==proposal['gpus']==1,'Resource outside confirmed scope')
     require(resource['walltime_seconds']==proposal['walltime_seconds'] and timestamp(now)+proposal['walltime_seconds']<=timestamp(grant['valid_until']),'Allocation exceeds grant')
-    require({u['unit_id']:frozen_retry_key(u) for u in workload['units']}==grant['frozen_units'],'Frozen workload differs')
+    recovery=approval.get('encoder_recovery')
+    if recovery:validate_encoder_recovery(recovery,data=data,approval=approval,workload=workload,proposal=proposal)
+    else:require({u['unit_id']:frozen_retry_key(u) for u in workload['units']}==grant['frozen_units'],'Frozen workload differs')
     require({k:v for k,v in proposal['identity'].items() if k!='repository_commit'}==grant['scientific_identity'],'Science differs')
     prior=[];spent=0
     for key,e in data['entries'].items():
@@ -56,7 +59,7 @@ def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
     if prior:
         from schema_study.execution.work_package_authority import bound_document
         c=approval.get('delegated_recovery',{});require(c.get('corrective_action') and c.get('previous_execution_id') in prior,'Specific correction required');bound_document(c['evidence'])
-        require(all(data['entries'][k]['state']=='settled' and data['entries'][k]['accounting']['state'] in {'FAILED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','CANCELLED','PREEMPTED','BOOT_FAIL','DEADLINE'} for k in prior),'Reconcile failure before recovery')
+        if not recovery:require(all(data['entries'][k]['state']=='settled' and data['entries'][k]['accounting']['state'] in {'FAILED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','CANCELLED','PREEMPTED','BOOT_FAIL','DEADLINE'} for k in prior),'Reconcile failure before recovery')
 
 def validate_plan(plan,refs):
     require(plan.get('readiness_contract')=='wpf0c-readiness-v1' and plan.get('executable') is True and plan.get('synthetic') is False,'Disabled encoder workload')
@@ -69,5 +72,12 @@ def validate_plan(plan,refs):
         require(len(c['dev_rows'])==16 and len(c['rows'])==(2 if i==0 else 48) and len(c['selection_rows'])==(0 if i==0 else 4),'Population differs')
         require(c['reference_steps']==(0 if i==0 else 3) and c['resume_step']==(2 if i==2 else None),'Step schedule differs')
         require(all(x['dataset']=='biored' and x['split']=='train' for x in c['rows']) and all(x['dataset']=='biored' and x['split']=='dev' for x in c['dev_rows']+c['selection_rows']),'Held-out data forbidden')
+    if plan.get('recovery_only'):
+        from schema_study.execution.validation_recovery import validate_encoder_recovery
+        require(plan['recovery_only']==refs['approval'].get('encoder_recovery'),'Recovery plan/authority differs')
+        original,old_refs=validate_encoder_recovery(plan['recovery_only'],workload=refs['workload'],proposal=q)
+        require(plan['panel_sha256']==original['panel_sha256'] and refs['panel']==old_refs['panel'],'Recovery panel changed')
+        require(q['training_steps']==2 and q['training_examples']==32 and q['requests']==0 and q['output_tokens']==0,'Recovery workload expanded')
+        return True
     require(q['training_steps']==7 and q['training_examples']==114 and q['requests']==56 and q['output_tokens']==0,'Full workload not counted')
     return True

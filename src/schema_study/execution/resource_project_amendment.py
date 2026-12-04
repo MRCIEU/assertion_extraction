@@ -44,13 +44,38 @@ def validate_temporary_concurrency(data, project, previous, *, now):
     known={x['execution_id']:p['approval'] for p in data['phases'].values() for x in p['approval'].get('execution_attempts',[])}
     require(set(ids)<=set(known),'Unknown scoped execution')
     require(all(known[k].get('production_purpose')=='bounded_readiness' for k in ids),'Temporary grant only covers bounded model validation')
-    require({k for k,e in data['entries'].items() if e['state'] in {'reserved','submitting','pending','running','accounting_wait'}}<=set(ids),'Unrelated active allocations prohibit live amendment')
+    require({k for k,e in data['entries'].items() if e['state'] in {'reserved','submitting','pending','running','accounting_wait'}}<=set(scoped_validation_executions(data,grant)),'Unrelated active allocations prohibit live amendment')
     return grant
+
+
+def scoped_validation_executions(data, grant):
+    """A delegated second attempt inherits only its original logical allocation slot."""
+    roots={k:k for k in grant['execution_ids']}
+    known={x['execution_id']:p['approval'] for p in data['phases'].values() for x in p['approval'].get('execution_attempts',[])}
+    for key,approval in known.items():
+        recovery=approval.get('delegated_recovery',{})
+        root=recovery.get('previous_execution_id')
+        if root not in grant['execution_ids'] or not recovery.get('corrective_action'):continue
+        old=known[root];entry=data['entries'].get(root,{})
+        attempt=next(x for x in approval['execution_attempts'] if x['execution_id']==key)
+        if (attempt['retry_of']==[root] and entry.get('state')=='settled'
+            and approval.get('production_purpose')=='bounded_readiness'
+            and approval.get('delegated_work_package')==old.get('delegated_work_package')
+            and approval.get('delegated_workload')==old.get('delegated_workload')):
+            from schema_study.execution.work_package_authority import bound_document
+            bound_document(recovery['evidence'])
+            roots[key]=root
+    active=[roots[k] for k,e in data['entries'].items() if k in roots and e['state'] in {'reserved','submitting','pending','running','accounting_wait'}]
+    require(len(active)==len(set(active)),'Duplicate active recovery for one validation workload')
+    return roots
 
 
 def reservation_concurrency_limit(data, proposal, *, now):
     project=effective_project(data);base=project['max_concurrency'];grant=project.get('temporary_concurrency')
-    if not grant or proposal['execution_id'] not in grant['execution_ids']:return base
+    if not grant:return base
+    roots=scoped_validation_executions(data,grant)
+    if proposal['execution_id'] not in roots:return base
+    require(not any(k!=proposal['execution_id'] and roots.get(k)==roots[proposal['execution_id']] and e['state'] in {'reserved','submitting','pending','running','accounting_wait'} for k,e in data['entries'].items()),'Logical validation slot already occupied')
     previous={k:v for k,v in project.items() if k!='temporary_concurrency'}
     validate_temporary_concurrency(data,project,previous,now=now)
     return grant['limit']

@@ -6,7 +6,8 @@ submission, package acquisition, full epochs or held-out evaluation occurs here.
 import argparse,json,os,pathlib,resource,signal,subprocess,sys,time,traceback
 from schema_study.execution.resource_contract import require, digest, utc_now, timestamp
 from schema_study.execution.runtime_binding import read_bound
-from schema_study.execution.model_validation import ReadinessGate, TOKEN, tensor_digest, memory, collections_precision
+from schema_study.execution.model_validation import tensor_digest, memory, collections_precision
+from schema_study.execution.readiness_capability import ReadinessGate, TOKEN
 from schema_study.extraction.joint_extraction import atomic_json, _file_hash
 
 class EncoderGate(ReadinessGate):
@@ -32,6 +33,17 @@ def context(path):
     jid=os.environ.get('SLURM_JOB_ID','');require(jid.isdigit(),'Allocation required');p['_manifest_sha256']=_file_hash(path)
     ledger=ResourceLedger(refs['approval']['ledger_path'],refs['approval'],refs['profile'],refs['workload'])
     return EncoderGate(TOKEN,p,refs,ledger,jid),SlurmAccounting(refs['profile'])
+
+def deterministic_execution():
+    """Fail closed on nondeterministic kernels; retain the frozen model and precision."""
+    os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+    import torch
+    torch.use_deterministic_algorithms(True)
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
+    return {"deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
+            "warn_only": torch.is_deterministic_algorithms_warn_only_enabled(),
+            "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"]}
 
 def hardware(gate,out):
     from schema_study.execution.bp1_execution import slurm_fields, scheduler_allocation_check, allocation_check
@@ -77,7 +89,8 @@ def assessment(rows,records,case,schema):
 def run_child(gate,index,stage,out):
     from schema_study.extraction.joint_extraction import load_runtime, _save_checkpoint, _load_checkpoint, checkpoint_header, condition_identity, _capture_rng, _encoder_dev_score
     from schema_study.models.joint_encoder import joint_loss, label_targets
-    c=gate.refs['panel']['cases'][index];gate.case=c;cfg=c['configuration'];s=cfg['scientific'];hardware(gate,out)
+    c=gate.refs['panel']['cases'][index];gate.case=c;cfg=c['configuration'];s=cfg['scientific']
+    atomic_json(out/'determinism.PRIVATE.json',deterministic_execution());hardware(gate,out)
     start=time.perf_counter()
     for item in c['assets']['files']:require(_file_hash(item['path'])==item['sha256'],'Model assets changed')
     verified=time.perf_counter()-start
@@ -89,11 +102,17 @@ def run_child(gate,index,stage,out):
     named=list(model.named_parameters());groups=[{'params':[p for n,p in named if 'bias' not in n.lower() and 'norm' not in n.lower()],'weight_decay':s['weight_decay']},{'params':[p for n,p in named if 'bias' in n.lower() or 'norm' in n.lower()],'weight_decay':0.}]
     opt=torch.optim.AdamW(groups,lr=s['learning_rate'],betas=tuple(s['betas']),eps=s['epsilon']);total=c['formal_schedule_steps'];sch=get_linear_schedule_with_warmup(opt,int(total*s['warmup_ratio']),total)
     binding=condition_identity(c['condition'],cfg,gate.plan['panel_sha256']);order=digest([x['example_id'] for x in c['rows']]);first=0;selected=None;score=None
-    if stage=='resume':
-        selected=pathlib.Path(gate.plan['output_dir'])/f'case-{index:02d}-reference/checkpoints/step-00000002';t=time.perf_counter()
+    recovery=gate.plan.get('recovery_only')
+    if recovery or stage=='resume':
+        selected=(pathlib.Path(recovery['checkpoint_directory']) if recovery and stage=='reference' else pathlib.Path(gate.plan['output_dir'])/f'case-{index:02d}-reference/checkpoints/step-00000002');t=time.perf_counter()
+        if recovery and stage=='reference':
+            for name,ref in recovery['checkpoint_files'].items():require(_file_hash(selected/name)==ref['sha256'],'Recovery checkpoint changed')
         h=_load_checkpoint(selected,binding,total,order,model,opt,sch,'C',torch,restricted_state=True)
         require(h['step']==2 and h['cursor']==32,'Wrong resume cursor');first=2
         atomic_json(out/'restore.PRIVATE.json',{'seconds':time.perf_counter()-t,'header':h,'restricted_loading':True,'fresh_process_pid':os.getpid(),'next_example_id':c['rows'][32]['example_id']})
+    if recovery and stage=='reference':
+        # The paired reference continues in memory after this exact checkpoint save.
+        _save_checkpoint(out/'checkpoints',h,model,opt,sch,'C',torch,restricted_state=True)
     opt.zero_grad(set_to_none=True)
     if c['reference_steps']==0:
         # E0 entity cross-entropy is zero for its sole class; predicate BCE remains.
@@ -109,7 +128,9 @@ def run_child(gate,index,stage,out):
         atomic_json(out/'edge.PRIVATE.json',edges)
     for step in range(first,c['reference_steps']):
         gate(c['condition'],'train',cfg);model.train();chunk=c['rows'][step*16:(step+1)*16];require(len(chunk)==16,'Incomplete scientific accumulation')
-        torch.cuda.reset_peak_memory_stats();before=tensor_digest(model.state_dict());meter.reset();torch.cuda.synchronize();t=time.perf_counter();losses=[];micro=[];components=[]
+        torch.cuda.reset_peak_memory_stats();before=tensor_digest(model.state_dict())
+        atomic_json(out/f'pre-step-{step+1:02d}.PRIVATE.json',{'parameter_sha256':before,'optimizer_sha256':tensor_digest(opt.state_dict()),'rng_sha256':tensor_digest(_capture_rng(torch))})
+        meter.reset();torch.cuda.synchronize();t=time.perf_counter();losses=[];micro=[];components=[]
         for row in chunk:
             mt=time.perf_counter();x=encoded_row(tok,row,cfg)
             with torch.autocast('cuda',dtype=torch.bfloat16):
@@ -119,11 +140,12 @@ def run_child(gate,index,stage,out):
                 pl=F.binary_cross_entropy_with_logits(outputs[2],torch.tensor(rt,device='cuda',dtype=outputs[2].dtype))
             require(bool(torch.isfinite(loss)) and torch.equal(loss,el+pl),'Loss composition differs');losses.append(float(loss.detach()));components.append([float(el.detach()),float(pl.detach())]);(loss/16).backward();torch.cuda.synchronize();micro.append(time.perf_counter()-mt)
         require(all(bool(torch.isfinite(p.grad).all()) for p in model.parameters() if p.grad is not None),'Nonfinite gradients')
+        gradient_sha256=tensor_digest({n:p.grad for n,p in model.named_parameters() if p.grad is not None})
         grad=float(torch.nn.utils.clip_grad_norm_(model.parameters(),s['gradient_clip_norm']));lr=sch.get_last_lr();ot=time.perf_counter();opt.step();sch.step();opt.zero_grad(set_to_none=True);torch.cuda.synchronize();opt_seconds=time.perf_counter()-ot;seconds=time.perf_counter()-t
         after=tensor_digest(model.state_dict());require(grad>0 and (not any(lr) or before!=after),'No effective update')
-        atomic_json(out/f'step-{step+1:02d}.PRIVATE.json',{'step':step+1,'cursor':(step+1)*16,'example_ids':[x['example_id'] for x in chunk],'losses':losses,'loss_components_entity_predicate':components,'microbatch_seconds':micro,'step_seconds':seconds,'optimizer_seconds':opt_seconds,'gradient_norm':grad,'learning_rate_applied':lr,'parameter_changed':before!=after,'parameter_sha256':after,'optimizer_sha256':tensor_digest(opt.state_dict()),'scheduler':sch.state_dict(),'rng_sha256':tensor_digest(_capture_rng(torch)),'input_tokens':sum(x['measured']['input_tokens'] for x in chunk),'windows':sum(x['measured']['windows'] for x in chunk),'memory':memory(torch),'forward':meter.report(),'host_peak_rss_kib':resource.getrusage(resource.RUSAGE_SELF).ru_maxrss})
+        atomic_json(out/f'step-{step+1:02d}.PRIVATE.json',{'step':step+1,'cursor':(step+1)*16,'example_ids':[x['example_id'] for x in chunk],'losses':losses,'loss_components_entity_predicate':components,'microbatch_seconds':micro,'step_seconds':seconds,'optimizer_seconds':opt_seconds,'gradient_norm':grad,'gradient_sha256':gradient_sha256,'learning_rate_applied':lr,'parameter_changed':before!=after,'parameter_sha256':after,'optimizer_sha256':tensor_digest(opt.state_dict()),'scheduler':sch.state_dict(),'rng_sha256':tensor_digest(_capture_rng(torch)),'input_tokens':sum(x['measured']['input_tokens'] for x in chunk),'windows':sum(x['measured']['windows'] for x in chunk),'memory':memory(torch),'forward':meter.report(),'host_peak_rss_kib':resource.getrusage(resource.RUSAGE_SELF).ru_maxrss})
         # One bounded dev assessment, reused for existing selection interface and reports.
-        if stage=='reference' and step+1==(2 if c['resume_step'] else 3):
+        if not recovery and stage=='reference' and step+1==(2 if c['resume_step'] else 3):
             records=[];meter.reset();torch.cuda.synchronize();t=time.perf_counter()
             def collect(row,x,outputs):records.append(prediction(row,x,outputs))
             score=_encoder_dev_score(model,tok,c['selection_rows'],cfg,gate,c['condition'],observer=collect);torch.cuda.synchronize()
@@ -132,7 +154,7 @@ def run_child(gate,index,stage,out):
         checkpoint=_save_checkpoint(out/'checkpoints',checkpoint_header(binding,step+1,0,(step+1)*16,total,order,best_score=score,best_step=(2 if c['resume_step'] else 3) if score is not None else None),model,opt,sch,'C',torch,restricted_state=True)
         atomic_json(out/f'checkpoint-{step+1:02d}.PRIVATE.json',{'path':str(checkpoint),'save_seconds':time.perf_counter()-t,'bytes':sum(p.stat().st_size for p in checkpoint.rglob('*') if p.is_file()),'model_bytes':(checkpoint/'model.pt').stat().st_size,'training_state_bytes':(checkpoint/'training_state.pt').stat().st_size,'files_sha256':_file_hash(checkpoint/'files.json')})
         if stage=='reference' and score is not None and selected is None:selected=checkpoint
-    if stage=='reference':
+    if stage=='reference' and not recovery:
         if selected is not None:model.load_state_dict(torch.load(selected/'model.pt',map_location='cpu',weights_only=True),strict=True)
         model.eval();records=[];torch.cuda.reset_peak_memory_stats()
         for row in c['dev_rows']:
@@ -157,6 +179,7 @@ def main():
     def stop(*_):raise InterruptedError('Bounded readiness stop; no automatic retry')
     signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGUSR1,stop)
     if a.case is not None:
+        if gate.plan.get('recovery_only'):require((a.case,a.stage) in ((2,'reference'),(2,'resume')),'Recovery excludes accepted tests')
         require((a.case,a.stage) in ((0,'reference'),(1,'reference'),(2,'reference'),(2,'resume')),'Unapproved child operation')
         out=root/f'case-{a.case:02d}-{a.stage}';out.mkdir(exist_ok=False)
         try:run_child(gate,a.case,a.stage,out)
@@ -166,15 +189,17 @@ def main():
     try:
         snapshot=accounting.snapshot(since=gate.ledger.accounting_since(),user=gate.refs['profile']['user'])
         with gate.ledger.claim_existing_reservation(gate.plan['execution_id'],gate.plan['_manifest_sha256'],gate.job_id,snapshot):
-            job=hardware(gate,root)
+            atomic_json(root/'determinism.PRIVATE.json',deterministic_execution());job=hardware(gate,root)
             from schema_study.execution.bp1_execution import time_seconds
             deadline=time.monotonic()+time_seconds(job['TimeLimit'])-time_seconds(job['RunTime'])
-            for i,stage in ((0,'reference'),(1,'reference'),(2,'reference'),(2,'resume')):
+            sequence=((2,'reference'),(2,'resume')) if gate.plan.get('recovery_only') else ((0,'reference'),(1,'reference'),(2,'reference'),(2,'resume'))
+            for i,stage in sequence:
                 require(deadline-time.monotonic()>180,'Insufficient remaining allocation')
                 atomic_json(root/'runtime.PRIVATE.json',{'stage':stage,'case_index':i,'complete':False})
                 subprocess.run([sys.executable,'-m','schema_study.execution.encoder_validation',a.manifest,'--case',str(i),'--stage',stage],check=True,timeout=max(1,deadline-time.monotonic()-60))
             comparison=compare_resume(root,gate.refs['panel']);atomic_json(root/'resume_comparison.PRIVATE.json',comparison)
             atomic_json(root/'completion.PRIVATE.json',{'complete':True,'resume_accepted':comparison['accepted'],'formal_training_complete':False,'formal_predictions':False})
+            require(comparison['accepted'],'Strict optimizer/checkpoint recovery acceptance failed')
     except BaseException as e:atomic_json(root/'runtime.PRIVATE.json',{'failed':True,'error':str(e),'traceback':traceback.format_exc()});raise
 
 if __name__=='__main__':main()
