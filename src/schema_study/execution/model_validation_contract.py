@@ -57,7 +57,11 @@ def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
     from schema_study.execution.encoder_validation_contract import family_cost
     consumed=family_cost(data,approval['delegated_work_package'])
     require(consumed+proposal['walltime_seconds']<=10800,'WP-F0 package ceiling exceeded')
-    require(len(prior)<2,'Readiness attempt limit exhausted')
+    limit=2
+    if approval.get('attempt_limit_extension'):
+        from schema_study.execution.validation_attempt_extension import validate_extension
+        limit=validate_extension(approval,grant,proposal,workload,prior,now=now)
+    require(len(prior)<limit,'Readiness attempt limit exhausted')
     if prior:
         correction=approval.get('delegated_recovery',{})
         require(correction.get('corrective_action') and correction.get('previous_execution_id') in prior,'Specific correction required')
