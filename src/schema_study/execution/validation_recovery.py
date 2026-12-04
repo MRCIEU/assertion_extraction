@@ -34,7 +34,7 @@ def recovery_workload(original, identity):
     require(len(reference) == 48 and len(resumed) == 16, 'Original step schedule differs')
     items = reference[32:] + resumed
     require([x['example_id'] for x in reference[32:]] == [x['example_id'] for x in resumed], 'Original resume inputs differ')
-    descriptor = {'unit_id': unit['unit_id'], 'kind': 'training', 'identity': identity,
+    descriptor = {'unit_id': unit['unit_id']+'-resume-recovery', 'kind': 'training', 'identity': identity,
         'formal_group': 'C', 'task_version': 'formal-three-groups/2.0.0', 'target_kind': 'classification_heads',
         'readiness_workload': 'WP-F0C', 'training_steps': 2, 'checkpoint_boundary': True, 'depends_on': [],
         'items': [{k:x[k] for k in ('item_id','condition','role','stage')} for x in items]}
@@ -71,5 +71,5 @@ def validate_encoder_recovery(recovery, *, data=None, approval=None, workload=No
         require(old['execution_manifest_sha256'] == recovery['original_manifest']['sha256'], 'Original manifest is not canonical')
         old_approval = data['phases'][data['entry_phases'][original['execution_id']]]['approval']
         require(old_approval['delegated_work_package'] == approval['delegated_work_package'], 'Cannot change delegated authority')
-        require(not any(u in data['receipts'] for u in proposal['unit_ids']), 'Accepted checkpoint unit must not be rerun')
+        require(not any(u in data['receipts'] for u in [refs['workload']['units'][2]['unit_id']]), 'Accepted checkpoint unit must not be rerun')
     return original, refs
