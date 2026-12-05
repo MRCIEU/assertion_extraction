@@ -242,6 +242,9 @@ class ResourceLedger:
             if 'temporary_concurrency' in project:
                 from schema_study.execution.resource_project_amendment import validate_temporary_concurrency
                 validate_temporary_concurrency(data,project,effective_project(data),now=moment)
+            elif amendment.get('operating_limits_only') is True:
+                from schema_study.execution.resource_project_amendment import validate_live_operating_limits
+                validate_live_operating_limits(amendment,project,effective_project(data))
             else:
                 require(summary['open_allocations']==0,'Settle current allocations before amendment')
             require(project['total_gpu_seconds']>=summary['completed_gpu_seconds'],'Amendment cannot erase historical spend')

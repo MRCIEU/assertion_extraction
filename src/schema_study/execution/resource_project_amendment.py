@@ -27,6 +27,26 @@ def validate_amendment(amendment,project,previous,approval,*,now):
     validate_project(project,approval,now=now)
 
 
+def validate_live_operating_limits(amendment, project, previous):
+    """Keep active reservations valid during an explicitly approved monotone limit change."""
+    from schema_study.execution.work_package_authority import bound_document
+    limits=('maximum_single_allocation_seconds','maximum_outstanding_gpu_seconds')
+    allowed=set(limits)|{'approval_id','authority','statement','permitted_profile_sha256'}
+    require({k:v for k,v in project.items() if k not in allowed}
+            =={k:v for k,v in previous.items() if k not in allowed},
+            'Live operating amendment cannot change budgets, concurrency, expiry or envelopes')
+    confirmation=bound_document(amendment.get('confirmation'))
+    require(confirmation.get('approved') is True,'Operating-limit confirmation absent')
+    require(any(project.get(k)!=previous.get(k) for k in limits),'No operating limit change')
+    for key in limits:
+        value=project.get(key)
+        require(type(value) is int and 0<previous[key]<=value<=project['total_gpu_seconds']
+                and confirmation.get(key)==value,'Live operating limit must be explicitly approved and nondecreasing')
+    require(project[limits[0]]<=project[limits[1]],'Individual limit exceeds outstanding limit')
+    require(set(previous.get('permitted_profile_sha256',[]))<=set(project.get('permitted_profile_sha256',[])),
+            'Live amendment cannot remove an active resource profile')
+
+
 def validate_temporary_concurrency(data, project, previous, *, now):
     """Scoped additive grant that remains readable by immutable older runtimes."""
     from schema_study.execution.work_package_authority import bound_document

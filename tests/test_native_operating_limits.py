@@ -37,4 +37,24 @@ class OperatingLimitTests(unittest.TestCase):
         with self.assertRaises(ValueError):validate_attempt(*args,{**proposal,'walltime_seconds':93601},grant,now='2026-12-05T06:00:00+00:00')
         with self.assertRaises(ValueError):validate_attempt(*args,proposal,grant,now='2026-12-06T12:00:00+00:00')
 
+    def test_live_limit_extension_preserves_queued_profiles_and_resource_authority(self):
+        from schema_study.execution.resource_project_amendment import validate_live_operating_limits
+        old={'maximum_single_allocation_seconds':28800,'maximum_outstanding_gpu_seconds':172800,
+             'total_gpu_seconds':662472,'max_concurrency':6,'valid_until':self.project['valid_until'],
+             'permitted_profile_sha256':['existing'],'work_package_resource_envelopes':['original']}
+        new={**old,**{k:self.confirmation[k] for k in ('maximum_single_allocation_seconds','maximum_outstanding_gpu_seconds')},
+             'permitted_profile_sha256':['existing','new']}
+        with patch('schema_study.execution.work_package_authority.bound_document',return_value=self.confirmation):
+            validate_live_operating_limits(self.amendment,new,old)
+            for key,value in [('max_concurrency',7),('total_gpu_seconds',700000),('permitted_profile_sha256',['new']),
+                              ('valid_until','2026-12-08T12:00:00+00:00'),('work_package_resource_envelopes',['replaced'])]:
+                with self.assertRaises(ValueError):validate_live_operating_limits(self.amendment,{**new,key:value},old)
+
+    def test_live_limit_reduction_or_unconfirmed_extension_is_rejected(self):
+        from schema_study.execution.resource_project_amendment import validate_live_operating_limits
+        old={'maximum_single_allocation_seconds':28800,'maximum_outstanding_gpu_seconds':172800,'total_gpu_seconds':662472}
+        with patch('schema_study.execution.work_package_authority.bound_document',return_value=self.confirmation):
+            with self.assertRaises(ValueError):validate_live_operating_limits(self.amendment,{**old,'maximum_single_allocation_seconds':93601,'maximum_outstanding_gpu_seconds':302400},old)
+            with self.assertRaises(ValueError):validate_live_operating_limits(self.amendment,{**old,'maximum_single_allocation_seconds':14400,'maximum_outstanding_gpu_seconds':302400},old)
+
 if __name__=='__main__':unittest.main()
