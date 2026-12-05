@@ -7,7 +7,8 @@ from schema_study.execution.bp1_execution import require, digest
 from schema_study.semantics.semantic_evaluation import stable_hash, cache_key, ATOMIC_RECALL_PROTOCOL, ATOMIC_RECALL_INSTRUCTION, parse_atomic_recall
 from schema_study.datasets.source_identification import PAIR_LOCALISATION_PROTOCOL, pair_localisation_request, parse_pair_localisation
 
-PROTOCOLS={'localisation':PAIR_LOCALISATION_PROTOCOL,'decomposition':ATOMIC_RECALL_PROTOCOL}
+from schema_study.semantics.source_indexed import PROTOCOL as INDEXED_PROTOCOL
+PROTOCOLS={'localisation':PAIR_LOCALISATION_PROTOCOL,'decomposition':ATOMIC_RECALL_PROTOCOL,'indexed_source':INDEXED_PROTOCOL}
 
 
 def source_pair(request):
@@ -25,6 +26,9 @@ def source_pair(request):
 
 
 def validate_request(request, method):
+    if method=='indexed_source':
+        from schema_study.semantics.source_indexed import validate_request as validate_indexed
+        return validate_indexed(request)
     require(method in PROTOCOLS and request['protocol']==PROTOCOLS[method],'Semantic method changed')
     require(request['source_hash']==stable_hash(request['content']['source']),'Source changed')
     if method=='localisation':
@@ -58,7 +62,10 @@ def runtime_row(request, method, tokenizer):
 def parse_semantic(row, raw, complete):
     request=row['semantic_request'];method=row['method']
     try:
-        parsed=(parse_pair_localisation(*source_pair(request),raw,generation_complete=complete)
+        if method=='indexed_source':
+            from schema_study.semantics.source_indexed import parse
+            parsed=parse(request,raw,complete)
+        else:parsed=(parse_pair_localisation(*source_pair(request),raw,generation_complete=complete)
                 if method=='localisation' else parse_atomic_recall(request,raw,generation_complete=complete))
     except (ValueError,KeyError,TypeError,IndexError):
         return {'status':'parse_or_source_validation_failure','prediction':None,'format_valid':False,
@@ -96,11 +103,11 @@ class SemanticBinding(IntegratedBinding):
         items=[i for u in units for i in u['items']]
         require([i['item_id'] for i in items]==[r['request_id'] for r in rows],'Semantic workload population/order differs')
         for q,r,i in zip(requests,rows,items):
-            if method=='localisation':require(q['source_version']==self.task['population_id'],'Source population changed')
+            if method in ('localisation','indexed_source'):require(q['source_version']==self.task['population_id'],'Source population changed')
             require(i['input_sha256']==r['input_sha256'] and i['input_tokens']==r['input_tokens'] and i['target_tokens']==0,'Approved semantic tokens differ')
             require(i['output_tokens_max']==2048 and i['condition']['setting']=='zero_shot' and i['condition']['split']==q['split'],'Approved semantic scope differs')
             require(i['condition']['entity']==i['condition']['predicate']=='not_applicable','Extraction condition cannot enter semantic task')
-            require(i['condition']['dataset']==('biored' if method=='localisation' else 'synthetic'),'Semantic smoke dataset changed')
+            require(i['condition']['dataset']==('biored' if method in ('localisation','indexed_source') else 'synthetic'),'Semantic smoke dataset changed')
         self.task_validated=True
         return rows
 

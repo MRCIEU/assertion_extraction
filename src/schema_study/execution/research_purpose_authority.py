@@ -1,0 +1,48 @@
+"""Explicit sampled-study purpose limits inside the existing ResourceLedger."""
+from schema_study.execution.resource_contract import digest,require,timestamp
+from schema_study.execution.resource_phases import frozen_retry_key
+from schema_study.execution.resource_project_amendment import effective_project
+
+
+def validate_authority(data,approval,grant,*,now):
+    from schema_study.execution.work_package_authority import bound_document
+    p=effective_project(data)
+    require(grant.get('version')=='bounded-research-purpose-authority-v1' and grant.get('state')=='approved','Explicit research-purpose authority required')
+    require(grant['project_id']==approval['project_id'] and grant['ledger_path']==approval['ledger_path'],'Wrong research project')
+    require(grant['resource_envelope'] in p['work_package_resource_envelopes'],'Purpose envelope not recorded')
+    envelope=bound_document(grant['resource_envelope']);confirmation=bound_document(grant['confirmation'])
+    require(confirmation.get('approved') is True and envelope.get('state')=='approved','Researcher confirmation absent')
+    require(grant['purpose_ceilings']==envelope['purpose_subceilings'] and sum(grant['purpose_ceilings'].values())==envelope['maximum_additional_gpu_seconds'],'Purpose capacity differs')
+    require(timestamp(grant['valid_from'])<=timestamp(now)<timestamp(grant['valid_until'])<=timestamp(p['valid_until']),'Purpose authority expired')
+    require(grant['maximum_workers']==envelope['maximum_workers']==2,'Worker ceiling differs')
+    require(grant['maximum_attempts']==envelope['maximum_attempts_per_logical_allocation']==2,'Attempt ceiling differs')
+    require(approval['valid_until']==grant['valid_until'],'Derived phase lifetime differs')
+    bound_document(grant['frozen_sample']);bound_document(grant['source_specification'])
+    for phase in data['phases'].values():
+        other=phase['approval'].get('delegated_work_package')
+        if other and bound_document(other).get('work_package_id')==grant['work_package_id']:
+            require(other==approval['delegated_work_package'],'Cannot reset purpose authority')
+    return grant
+
+
+def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
+    from schema_study.execution.work_package_authority import bound_document
+    require(digest(profile) in grant['permitted_profile_sha256'],'Unapproved purpose profile')
+    bucket=approval['budget_class'];require(bucket in grant['purpose_ceilings'],'Unknown research purpose')
+    require(timestamp(now)+proposal['walltime_seconds']<=timestamp(grant['valid_until']),'Allocation exceeds purpose expiry')
+    units=[u for u in workload['units'] if u['unit_id'] in proposal['unit_ids']]
+    require(len(units)==1,'One exact logical workload per allocation')
+    u=units[0];uid=u['unit_id'];require(grant['frozen_units'].get(uid)==frozen_retry_key(u) and grant['unit_purposes'].get(uid)==bucket,'Frozen purpose workload changed')
+    used=0;unit_used=0;attempts=0;open_workers=0
+    for key,e in data['entries'].items():
+        if e['state']=='released':continue
+        a=data['phases'][data['entry_phases'][key]]['approval'];other=a.get('delegated_work_package')
+        if not other or bound_document(other).get('work_package_id')!=grant['work_package_id']:continue
+        cost=e['actual_gpu_seconds'] if e['state']=='settled' else e['reserved_gpu_seconds']
+        if a['budget_class']==bucket:used+=cost
+        if uid in e['proposal']['unit_ids']:unit_used+=cost;attempts+=1
+        if e['state']!='settled':open_workers+=1
+    require(used+proposal['walltime_seconds']<=grant['purpose_ceilings'][bucket],'Research purpose budget exceeded')
+    require(unit_used+proposal['walltime_seconds']<=grant['unit_gpu_ceilings'][uid],'Logical workload resource ceiling exceeded')
+    require(attempts<grant['maximum_attempts'],'Research purpose attempt ceiling exhausted')
+    require(open_workers<grant['maximum_workers'],'Research purpose worker ceiling exceeded')
