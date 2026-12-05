@@ -526,7 +526,7 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
         if header['binding']!=checkpoint_training_binding(condition,configuration,data_identity,training_configuration):raise ValueError('Evaluation checkpoint binding differs')
     load_start=time.monotonic()
     model,tokenizer=load_runtime(condition,configuration,paths,gate,adapter=Path(checkpoint)/'adapter' if group=='B' else None)
-    atomic_json(Path(output)/'model_loaded.json',{'status':'loaded','group':group,'checkpoint':str(checkpoint) if checkpoint else None,'seconds':time.monotonic()-load_start,'training_binding':checkpoint_training_binding(condition,configuration,data_identity,training_configuration),'evaluation_binding':binding})
+    load_seconds=time.monotonic()-load_start
     import torch
     if group=='C':model.load_state_dict(torch.load(Path(checkpoint)/'model.pt',map_location='cpu',weights_only=True),strict=True)
     s=configuration['scientific'];rt=configuration['runtime']
@@ -536,6 +536,7 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
     elif rt.get('prediction_storage') is None:
         store=PredictionStore(output,identity([binding,str(checkpoint)]))
     else:raise ValueError('Unknown prediction storage contract')
+    atomic_json(Path(output)/'model_loaded.json',{'status':'loaded','group':group,'checkpoint':str(checkpoint) if checkpoint else None,'seconds':load_seconds,'training_binding':checkpoint_training_binding(condition,configuration,data_identity,training_configuration),'evaluation_binding':binding})
     if resume is not None:store.import_resume(resume)
     expected=[];last_grant=None
     for row in examples:
