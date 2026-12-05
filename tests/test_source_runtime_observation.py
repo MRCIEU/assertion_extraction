@@ -1,5 +1,5 @@
 """Synthetic model-free regression across generation, durable output and timing."""
-import json,tempfile,unittest
+import importlib,json,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -13,7 +13,10 @@ class SourceObservationTests(unittest.TestCase):
   binding=SimpleNamespace(load_assets=lambda **kw:(model,tokenizer),classify_output=lambda *a,**kw:{'format_valid':True,'category_valid':False,'status':'synthetic_complete','prediction':{'synthetic':True}},prediction_metadata=lambda r:{'request_id':r['request_id'],'synthetic':True})
   plan={'mode':'inference','limits':{'max_requests':len(rows),'max_new_tokens':2048,'max_sequence_tokens':2049,'max_total_input_tokens':len(rows),'micro_batch_size':1}}
   def generate(*args):return [{'raw':'synthetic','prompt_tokens':1,'completion_tokens':1,'finish_reason':'eos','generated_ids':[2]}]
-  with tempfile.TemporaryDirectory() as t,patch.dict('sys.modules',{'torch':fake_torch}),patch('schema_study.execution.smoke_observation.gpu_process_memory',return_value={}),patch('schema_study.extraction.production_inference.transformers_generate',side_effect=generate) as generated:
+  production=importlib.import_module('schema_study.extraction.production_inference')
+  observation=importlib.import_module('schema_study.execution.smoke_observation')
+  importlib.import_module('schema_study.extraction.prepared_qwen')
+  with tempfile.TemporaryDirectory() as t,patch.dict('sys.modules',{'torch':fake_torch}),patch.object(observation,'gpu_process_memory',return_value={}),patch.object(production,'transformers_generate',side_effect=generate) as generated:
    out=Path(t);metrics=execute_backend(plan,rows,binding,out)
    records=[json.loads(x) for x in (out/'predictions.PRIVATE.jsonl').read_text().splitlines()]
    timings=[json.loads(x) for x in (out/'request_timing.PRIVATE.jsonl').read_text().splitlines()]
