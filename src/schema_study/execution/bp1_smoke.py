@@ -12,6 +12,14 @@ from pathlib import Path
 from schema_study.execution.bp1_execution import require
 
 
+def timing_identity(row):
+    """Source processing has a method identity, not an extraction schema condition."""
+    if 'semantic_request' in row:
+        require(row.get('method') in ('localisation','decomposition'), 'Unknown source-processing method')
+        return {'request_id':row['request_id'],'task_kind':'source_processing','method':row['method']}
+    return {'request_id':row['request_id'],'condition':row['condition']}
+
+
 def check_population(mode, rows, limits):
     require(rows, "Empty smoke population")
     ids = [r["request_id"] for r in rows]
@@ -51,6 +59,9 @@ def execute_backend(plan, rows, bindings, output: Path):
     limits = plan["limits"]
     training = plan["mode"].startswith("lora")
     expected_tokens = check_population(plan["mode"], rows, limits)
+    # Validate observation metadata before loading weights or generating any output.
+    if not training:
+        for row in rows:timing_identity(row)
     torch.manual_seed(13)
     torch.cuda.manual_seed_all(13)
     torch.cuda.reset_peak_memory_stats()
@@ -103,7 +114,7 @@ def execute_backend(plan, rows, bindings, output: Path):
                     output_tokens += result["completion_tokens"]
                     handle.write(json.dumps({**bindings.prediction_metadata(row), **result, "validation":parsed, "status":parsed["status"], "prediction":parsed["prediction"], "execution_status":"completed", "output_complete":complete,"batch_elapsed_seconds":duration,"request_elapsed_seconds":duration if len(batch)==1 else None})+"\n")
                     handle.flush()
-                    detail("request_timing.PRIVATE.jsonl", {"request_id":row["request_id"],"condition":row["condition"],"input_tokens":row["input_tokens"],"output_tokens":result["completion_tokens"],"elapsed_seconds":duration if len(batch)==1 else None,"finish_reason":result.get("finish_reason"),"parsing_status":parsed["status"],**gpu_process_memory()})
+                    detail("request_timing.PRIVATE.jsonl", {**timing_identity(row),"input_tokens":row["input_tokens"],"output_tokens":result["completion_tokens"],"elapsed_seconds":duration if len(batch)==1 else None,"finish_reason":result.get("finish_reason"),"parsing_status":parsed["status"],**gpu_process_memory()})
         elapsed = sum(b["seconds"] for b in batches)
         metrics.update({"requests":len(rows),"input_tokens":input_tokens,"output_tokens":output_tokens,"generation_seconds":elapsed,"requests_per_second":len(rows)/elapsed,"output_tokens_per_generation_second":output_tokens/elapsed,"format_valid_rate":valid_format/len(rows),"valid_category_prediction_rate":valid_category/len(rows),"batches":batches,"batch_slot_utilisation":len(rows)/(len(batches)*limits["micro_batch_size"]),"prefill_tokens_per_second":None,"decoding_tokens_per_second":None,"prefix_caching":{"status":"not_supported_by_this_transformers_path","measured":False}})
     else:
