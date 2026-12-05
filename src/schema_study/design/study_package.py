@@ -116,7 +116,7 @@ def verify_bundle(bundle_path):
     if file_sha(manifest['database']['path'])!=manifest['database']['sha256']:raise ValueError('Canonical database changed')
     return manifest
 
-def iter_examples(bundle_path,condition,split,include_target=True):
+def iter_examples(bundle_path,condition,split,include_target=True,*,candidate_ids=None):
     """Stream actual normalized data and frozen projections; never gold in messages."""
     manifest,db=_connection(bundle_path);schema=manifest['schema']
     e,p=condition['granularity'].split('/')
@@ -125,9 +125,15 @@ def iter_examples(bundle_path,condition,split,include_target=True):
     pm={fine:cat['label'] for cat in pl for fine in cat['fine_members']}
     if '/' not in split:split='bc8/bc8' if split=='bc8' else 'biored/'+split
     dataset,part=split.split('/')
+    selected=None if candidate_ids is None else set(candidate_ids)
+    if selected is not None and not all(isinstance(x,str) and x for x in selected):
+        raise ValueError('Invalid candidate selection')
+    found=set()
     try:
         query='''SELECT c.*,d.source_text,d.source_sha256,m.a_type,m.b_type FROM candidates c JOIN documents d ON c.doc_key=d.doc_key JOIN entity_projection m ON c.candidate_id=m.candidate_id WHERE c.dataset=? AND c.split=? AND m.level=? ORDER BY c.candidate_id'''
         for row in db.execute(query,(dataset,part,e)):
+            if selected is not None and row['candidate_id'] not in selected:continue
+            found.add(row['candidate_id'])
             c=dict(row);messages=render_messages(c['marked_source'],el,pl)
             rid=identity([VERSION,condition['condition_id'],c['candidate_id']])
             result={k:c[k] for k in ['candidate_id','document_id','dataset','split','source_text','source_sha256','entity_a_id','entity_b_id']}
@@ -140,6 +146,7 @@ def iter_examples(bundle_path,condition,split,include_target=True):
                 result['assertion_ids']=[identity([VERSION,c['candidate_id'],e,p,c['a_type'],c['b_type'],rel]) for rel in result['target']['relations']]
                 validate_target(result['target'],result['entity_labels'],result['predicate_labels'])
             yield result
+        if selected is not None and found!=selected:raise ValueError('Selected candidate missing from frozen split')
     finally:db.close()
 
 def prepare(schema_path,task_root,output):
