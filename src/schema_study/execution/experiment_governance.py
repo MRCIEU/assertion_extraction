@@ -472,8 +472,8 @@ def verify_checkpoint_receipts(spec, condition, configuration):
                 'Final export requires an exact approved manifest reference')
         final=read_bound(reference)
         require(inspect_final(root)==final and final.get('synthetic') is False, 'Final export bytes differ or are synthetic')
-        from schema_study.extraction.joint_extraction import condition_identity
-        expected=condition_identity(condition,configuration,spec['data_identity'])
+        from schema_study.extraction.joint_extraction import checkpoint_training_binding
+        expected=checkpoint_training_binding(condition,configuration,spec['data_identity'],read_bound(spec['training_configuration_ref']) if spec.get('training_configuration_ref') else None)
         require(final['binding']==expected, 'Final export condition differs')
         acceptance=read_bound(spec.get('final_acceptance_ref'))
         require(acceptance.get('status')=='PASSED' and acceptance.get('synthetic') is False
@@ -496,8 +496,8 @@ def verify_checkpoint_receipts(spec, condition, configuration):
     require(file_hash(root/'header.json') == files['header.json'], 'Checkpoint header differs from approved manifest')
     header = json.loads((root/'header.json').read_text())
     require(header.get('synthetic',False) is False, 'Synthetic checkpoint cannot enter formal execution')
-    from schema_study.extraction.joint_extraction import condition_identity
-    expected = condition_identity(condition, configuration, spec['data_identity'])
+    from schema_study.extraction.joint_extraction import checkpoint_training_binding
+    expected = checkpoint_training_binding(condition,configuration,spec['data_identity'],read_bound(spec['training_configuration_ref']) if spec.get('training_configuration_ref') else None)
     require(header.get('format') == 'formal-three-track-checkpoint-v2' and header.get('binding') == expected
             and header.get('resume_boundary') == 'completed_optimizer_step', 'Checkpoint scientific identity/boundary differs')
     if mode == 'evaluate':
@@ -658,7 +658,7 @@ def main():
             output = Path(plan['output_dir'])/digest([spec['condition_id'], spec['mode'], spec.get('split'), spec.get('partition')])
             result=run_condition(spec['bundle_ref']['path'], condition, config, spec['paths'], output, gate,
                           mode=spec['mode'], split=spec.get('split'), data_identity=spec['data_identity'],
-                          checkpoint=spec.get('checkpoint'), resume=spec.get('resume'), partition=spec.get('partition'), stop_after_step=spec.get('stop_after_step'),segment=spec.get('segment'))
+                          checkpoint=spec.get('checkpoint'), resume=spec.get('resume'), partition=spec.get('partition'), stop_after_step=spec.get('stop_after_step'),segment=spec.get('segment'),training_configuration=read_bound(spec['training_configuration_ref']) if spec.get('training_configuration_ref') else None)
             if result.get('status','').startswith('paused_'):break
 
 

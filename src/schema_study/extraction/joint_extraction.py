@@ -101,6 +101,26 @@ def condition_identity(condition,configuration,data_identity):
                      'implementation':'formal_tracks_v2','task':condition.get('task_version','joint-typing-relation/1.0.0')})
 
 
+def checkpoint_training_binding(condition, configuration, data_identity, training_configuration=None):
+    """Keep trained-state identity while binding a separately approved inference capacity.
+
+    Only capacity ceilings may differ. Neither scientific settings nor inference
+    semantics can change through this bridge; both configurations remain hashed.
+    """
+    if training_configuration is None:
+        return condition_identity(condition, configuration, data_identity)
+    import copy
+    expected=copy.deepcopy(training_configuration)
+    allowed={'max_context_tokens','max_batched_tokens'}
+    for key in allowed:
+        value=configuration['runtime'].get(key)
+        if type(value) is not int or value<=0:raise ValueError('Invalid evaluation capacity')
+        expected['runtime'][key]=value
+    if expected!=configuration:raise ValueError('Evaluation changed trained scientific or runtime configuration')
+    if condition['group'] not in ('B','C'):raise ValueError('Training configuration requires supervised model')
+    return condition_identity(condition, training_configuration, data_identity)
+
+
 def ordered_examples(examples,seed,epoch):
     ids=[x['example_id'] for x in examples]
     if len(ids)!=len(set(ids)):raise ValueError('Duplicate training example')
@@ -484,16 +504,16 @@ def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition,*,obser
     return 2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else 0.
 
 
-def evaluate(condition,configuration,paths,examples,output,gate,*,data_identity,checkpoint=None,resume=None):
+def evaluate(condition,configuration,paths,examples,output,gate,*,data_identity,checkpoint=None,resume=None,training_configuration=None):
     from contextlib import nullcontext
     from schema_study.preservation.checkpoint_retention import checkpoint_reader
     p=Path(checkpoint) if checkpoint else None
     context=checkpoint_reader(p) if p and (p/'COMPLETE').exists() and not (p/'FINAL_MODEL.json').exists() else nullcontext()
     with context:
-        return _evaluate_unlocked(condition,configuration,paths,examples,output,gate,data_identity=data_identity,checkpoint=checkpoint,resume=resume)
+        return _evaluate_unlocked(condition,configuration,paths,examples,output,gate,data_identity=data_identity,checkpoint=checkpoint,resume=resume,training_configuration=training_configuration)
 
 
-def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data_identity,checkpoint=None,resume=None):
+def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data_identity,checkpoint=None,resume=None,training_configuration=None):
     group=configuration['scientific']['group'];validate_configuration(configuration,group,executing=True)
     if group in ('B','C') and checkpoint is None:raise ValueError('Supervised evaluation requires selected checkpoint')
     binding=condition_identity(condition,configuration,data_identity)
@@ -503,8 +523,10 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
             from schema_study.preservation.checkpoint_retention import inspect_final
             header=inspect_final(checkpoint)['source_header']
         else:header=json.loads((Path(checkpoint)/'header.json').read_text())
-        if header['binding']!=binding:raise ValueError('Evaluation checkpoint binding differs')
+        if header['binding']!=checkpoint_training_binding(condition,configuration,data_identity,training_configuration):raise ValueError('Evaluation checkpoint binding differs')
+    load_start=time.monotonic()
     model,tokenizer=load_runtime(condition,configuration,paths,gate,adapter=Path(checkpoint)/'adapter' if group=='B' else None)
+    atomic_json(Path(output)/'model_loaded.json',{'status':'loaded','group':group,'checkpoint':str(checkpoint) if checkpoint else None,'seconds':time.monotonic()-load_start,'training_binding':checkpoint_training_binding(condition,configuration,data_identity,training_configuration),'evaluation_binding':binding})
     import torch
     if group=='C':model.load_state_dict(torch.load(Path(checkpoint)/'model.pt',map_location='cpu',weights_only=True),strict=True)
     s=configuration['scientific'];rt=configuration['runtime']
@@ -539,7 +561,7 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
                        max_new_tokens=rt['max_new_tokens'],pad_token_id=tokenizer.pad_token_id,eos_token_id=tokenizer.eos_token_id,**s['generation'])
                     tail=generated[0,len(ids):].tolist();complete=tokenizer.eos_token_id in tail
                     raw=tokenizer.decode(tail,skip_special_tokens=True);parsed=parse_output(raw,row['entity_labels'],row['predicate_labels'],complete=complete)
-                    record={**parsed,'raw_output':raw,'generated_token_ids':tail,'finish_reason':'eos' if complete else 'length','input_tokens':len(ids),'output_tokens':len(tail),'input_sha256':identity(ids)}
+                    record={**parsed,'raw_output':raw,'generated_token_ids':tail,'finish_reason':'eos' if complete else 'length','input_tokens':len(ids),'output_tokens':len(tail),'input_sha256':identity(ids),'generation_seconds':time.monotonic()-started}
                 else:
                     from schema_study.models.joint_encoder import encode_document, decode_heads, check_encoder_limits
                     encoded=encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap'])
@@ -566,7 +588,7 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
 
 
 def run_condition(bundle_path,condition,configuration,paths,output,gate,*,mode,split=None,
-                  data_identity,checkpoint=None,resume=None,partition=None,stop_after_step=None,segment=None):
+                  data_identity,checkpoint=None,resume=None,partition=None,stop_after_step=None,segment=None,training_configuration=None):
     """Common governed dispatch. Bundle loader remains the sole population owner."""
     from schema_study.design.study_package import iter_examples
     if mode=='train':
@@ -580,5 +602,5 @@ def run_condition(bundle_path,condition,configuration,paths,output,gate,*,mode,s
         from schema_study.execution.accepted_runtime import partition_rows, segment_rows
         return evaluate(condition,configuration,paths,
             segment_rows(partition_rows(iter_examples(bundle_path,condition,split,include_target=False),partition),segment),output,gate,
-            data_identity=data_identity,checkpoint=checkpoint,resume=resume)
+            data_identity=data_identity,checkpoint=checkpoint,resume=resume,training_configuration=training_configuration)
     raise ValueError('Unsupported execution mode')
