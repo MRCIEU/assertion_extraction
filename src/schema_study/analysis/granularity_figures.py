@@ -40,6 +40,15 @@ def render(root):
         ax.set_xticks(range(4),['P'+str(i) for i in range(4)]);ax.set_yticks(range(6),['E'+str(i) for i in range(6)]);ax.set_title(f'{n} documents; {a["positive_native_label_incidences"]} incidences')
     fig.colorbar(im,ax=axes,shrink=.8,label='Previously distinct occurrence pairs now merged')
     save(fig,'reference_combination_collapse','Positive native-label incidence population. Comparison is between category triples (entity A type, entity B type, predicate), relative to E5/P3. Entity identities remain separate. Sample summaries are descriptive, not corpus estimates.')
+    if (root/'statistics/DOCUMENT_BOOTSTRAP.PRIVATE.json').exists():
+        boot=read('statistics/DOCUMENT_BOOTSTRAP.PRIVATE.json');fig,ax=plt.subplots(figsize=(7,4.3))
+        ns=[10,20,30];points=[data['sample/'+str(n)]['entities']['E2']['retained_entropy'] for n in ns]
+        lower=[points[i]-boot[str(n)]['percentile_95'][0] for i,n in enumerate(ns)]
+        upper=[boot[str(n)]['percentile_95'][1]-points[i] for i,n in enumerate(ns)]
+        ax.errorbar(ns,points,yerr=[lower,upper],fmt='o',capsize=5,color=COLORS[0],label='Nested document sample; 95% bootstrap interval')
+        ax.axhline(data['bc8/bc8']['entities']['E2']['retained_entropy'],ls='--',color=COLORS[2],label='Complete BC8 reference population')
+        ax.set_xticks(ns);ax.set_xlabel('Sampled eligible documents');ax.set_ylabel('E2/E5 candidate-argument label entropy');ax.set_ylim(0,1);ax.legend(fontsize=8);fig.tight_layout()
+        save(fig,'document_sampling_uncertainty','2,000 paired document bootstrap resamples, seed13, percentile intervals. Candidate argument counts remain clustered within documents. Nested estimates are dependent; intervals do not describe training-seed variability or confirmatory granularity effects.')
     # Exact parent links; layout positions carry no scientific distance.
     for kind,levels in [('entity',schema['levels']),('predicate',schema['predicate_levels'])]:
         fig,ax=plt.subplots(figsize=(12,7 if kind=='entity' else 5));coords={};maxn=max(len(l['categories']) for l in levels)
