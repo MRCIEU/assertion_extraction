@@ -26,3 +26,12 @@ Authority extensions form an immutable parent chain. All generations share the
 original purpose-specific expenditure ceilings, and previous unit identities and
 attempt limits cannot be replaced. Future allocations require exact predecessor
 checkpoint identities; no background submission controller is installed.
+
+Longer allocations are disabled unless an exact operating-limit amendment has
+been appended to the canonical project ledger. The authority checks the recorded
+amendment and its researcher confirmation against both the individual allocation
+limit and the outstanding reservation limit. This does not increase cumulative
+expenditure, concurrency, purpose ceilings or the approval expiry. Historical
+execution grants and outputs remain immutable. Pending allocations must be
+cancelled and terminally reconciled before a differently bound replacement is
+reserved; a job that has begun valid computation is preserved.

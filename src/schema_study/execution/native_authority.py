@@ -6,13 +6,41 @@ from schema_study.execution.resource_phases import frozen_retry_key
 CEILINGS={'formal_native':648000,'qlora_validation':4500,'semantic_validation':2400}
 
 
+def operating_limits(grant):
+    return {'maximum_single_allocation_seconds':grant.get('maximum_single_allocation_seconds',28800),
+            'maximum_outstanding_gpu_seconds':grant['maximum_outstanding_gpu_seconds']}
+
+
+def require_recorded_limit_amendment(data, grant):
+    """A longer allocation needs the canonical append-only amendment, not a new grant alone."""
+    from schema_study.execution.work_package_authority import bound_document
+    amendment=bound_document(grant.get('resource_limits_amendment'))
+    records=[r for r in data.get('project_amendments',[]) if r['amendment']==amendment]
+    require(len(records)==1,'Operating-limit amendment is not recorded in canonical ledger')
+    project=records[0]['project'];confirmation=bound_document(amendment.get('confirmation'))
+    require(amendment.get('state')=='approved' and confirmation.get('approved') is True,'Operating-limit approval absent')
+    require(project['total_gpu_seconds']==662472 and project['max_concurrency']==6
+            and project['valid_until']==grant['valid_until'],'Operating amendment changes scientific resource envelope')
+    for key,value in operating_limits(grant).items():
+        require(type(value) is int and value>0 and project.get(key)==value
+                and confirmation.get(key)==value,'Operating limit lacks exact researcher confirmation')
+    return amendment
+
+
 def validate_authority(data,approval,grant,*,now):
     from schema_study.execution.work_package_authority import bound_document
     project=effective_project(data)
     require(grant.get('state')=='approved' and grant.get('work_package_id')=='native-schema-study-20261204','Native authority absent')
     require(grant['ledger_path']==approval['ledger_path'] and grant['project_id']==approval['project_id'],'Native project differs')
     require(project['total_gpu_seconds']==grant['project_ceiling']==662472 and project['max_concurrency']==grant['max_concurrency']==6,'Native project bounds differ')
-    require(grant['bucket_ceilings']==CEILINGS and grant['maximum_outstanding_gpu_seconds']==172800,'Native phase ceilings differ')
+    require(grant['bucket_ceilings']==CEILINGS,'Native phase ceilings differ')
+    limits=operating_limits(grant)
+    require(0<limits['maximum_single_allocation_seconds']<=limits['maximum_outstanding_gpu_seconds']<=grant['project_ceiling'],
+            'Invalid native operating limits')
+    require(all(value<=project.get(key,{'maximum_single_allocation_seconds':28800,'maximum_outstanding_gpu_seconds':172800}[key])
+                for key,value in limits.items()),'Operating limits exceed canonical project approval')
+    if limits!={'maximum_single_allocation_seconds':28800,'maximum_outstanding_gpu_seconds':172800}:
+        require_recorded_limit_amendment(data,grant)
     require(timestamp(grant['valid_from'])<=timestamp(now)<timestamp(grant['valid_until'])<=timestamp(project['valid_until']),'Native authority expired')
     require(timestamp(approval['valid_until'])<=timestamp(grant['valid_until']),'Phase expiry exceeds grant')
     source=bound_document(grant['confirmation']);require(source['approved'] is True,'Researcher approval absent')
@@ -24,8 +52,9 @@ def validate_authority(data,approval,grant,*,now):
         if parent_ref is None:break
         require(parent_ref not in ancestry,'Cyclic continuation authority')
         parent=bound_document(parent_ref)
-        for k in ('work_package_id','project_id','ledger_path','project_ceiling','max_concurrency','maximum_outstanding_gpu_seconds','bucket_ceilings','resource_envelope','valid_until'):
+        for k in ('work_package_id','project_id','ledger_path','project_ceiling','max_concurrency','bucket_ceilings','resource_envelope','valid_until'):
             require(current[k]==parent[k],'Continuation cannot expand or transfer authority')
+        if operating_limits(current)!=operating_limits(parent):require_recorded_limit_amendment(data,current)
         for k in ('frozen_units','unit_buckets','unit_attempt_limits'):
             require(all(current[k].get(x)==v for x,v in parent[k].items()),'Historical execution authority changed')
         ancestry.append(parent_ref);current=parent
@@ -39,7 +68,8 @@ def validate_authority(data,approval,grant,*,now):
 def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
     require(digest(profile) in grant['permitted_profile_sha256'],'Native profile differs')
     bucket=approval['budget_class'];require(bucket in CEILINGS,'Unknown native resource purpose')
-    require(proposal['walltime_seconds']<=28800 and timestamp(now)+proposal['walltime_seconds']<=timestamp(grant['valid_until']),'Native allocation exceeds duration/expiry')
+    require(proposal['walltime_seconds']<=grant.get('maximum_single_allocation_seconds',28800)
+            and timestamp(now)+proposal['walltime_seconds']<=timestamp(grant['valid_until']),'Native allocation exceeds duration/expiry')
     units=[u for u in workload['units'] if u['unit_id'] in proposal['unit_ids']]
     require(units and all(frozen_retry_key(u)==grant['frozen_units'].get(u['unit_id']) for u in units),'Frozen native work changed')
     require(all(grant['unit_buckets'][u['unit_id']]==bucket for u in units),'Work moved between resource purposes')
