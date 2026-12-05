@@ -47,6 +47,25 @@ def validate_live_operating_limits(amendment, project, previous):
             'Live amendment cannot remove an active resource profile')
 
 
+def validate_live_budget_extension(amendment, project, previous):
+    """Append explicitly approved purpose capacity without changing active allocations."""
+    from schema_study.execution.work_package_authority import bound_document
+    allowed={'total_gpu_seconds','work_package_resource_envelopes','approval_id','authority','statement'}
+    require({k:v for k,v in project.items() if k not in allowed}=={k:v for k,v in previous.items() if k not in allowed},
+            'Live budget extension cannot change concurrency, expiry, profiles or operating limits')
+    confirmation=bound_document(amendment.get('confirmation'))
+    require(confirmation.get('approved') is True and type(project['total_gpu_seconds']) is int
+            and project['total_gpu_seconds']>previous['total_gpu_seconds']
+            and confirmation.get('total_gpu_seconds')==project['total_gpu_seconds'],
+            'Exact explicit cumulative budget increase required')
+    old=previous.get('work_package_resource_envelopes',[]);new=project.get('work_package_resource_envelopes',[])
+    require(new[:len(old)]==old and len(new)==len(old)+1,'Exactly one additional purpose envelope required')
+    require(confirmation.get('additional_resource_envelope')==new[-1],'New purpose not explicitly confirmed')
+    envelope=bound_document(new[-1]);require(envelope.get('state')=='approved'
+            and type(envelope.get('maximum_additional_gpu_seconds')) is int
+            and envelope['maximum_additional_gpu_seconds']>0,'Invalid added purpose envelope')
+
+
 def validate_temporary_concurrency(data, project, previous, *, now):
     """Scoped additive grant that remains readable by immutable older runtimes."""
     from schema_study.execution.work_package_authority import bound_document

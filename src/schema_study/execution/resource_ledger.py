@@ -242,6 +242,9 @@ class ResourceLedger:
             if 'temporary_concurrency' in project:
                 from schema_study.execution.resource_project_amendment import validate_temporary_concurrency
                 validate_temporary_concurrency(data,project,effective_project(data),now=moment)
+            elif amendment.get('additive_budget_only') is True:
+                from schema_study.execution.resource_project_amendment import validate_live_budget_extension
+                validate_live_budget_extension(amendment,project,effective_project(data))
             elif amendment.get('operating_limits_only') is True:
                 from schema_study.execution.resource_project_amendment import validate_live_operating_limits
                 validate_live_operating_limits(amendment,project,effective_project(data))

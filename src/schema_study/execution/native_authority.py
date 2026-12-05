@@ -32,7 +32,11 @@ def validate_authority(data,approval,grant,*,now):
     project=effective_project(data)
     require(grant.get('state')=='approved' and grant.get('work_package_id')=='native-schema-study-20261204','Native authority absent')
     require(grant['ledger_path']==approval['ledger_path'] and grant['project_id']==approval['project_id'],'Native project differs')
-    require(project['total_gpu_seconds']==grant['project_ceiling']==662472 and project['max_concurrency']==grant['max_concurrency']==6,'Native project bounds differ')
+    require(grant['project_ceiling']==662472 and project['total_gpu_seconds']>=grant['project_ceiling'] and project['max_concurrency']==grant['max_concurrency']==6,'Native project bounds differ')
+    if project['total_gpu_seconds']!=grant['project_ceiling']:
+        records=data.get('project_amendments',[])
+        require(any(x['project']['total_gpu_seconds']==grant['project_ceiling'] for x in records),'Original native envelope absent')
+        require(all(x['amendment'].get('additive_budget_only') is True for x in records if x['project']['total_gpu_seconds']>grant['project_ceiling']),'Native budget cannot inherit an unrelated resource expansion')
     require(grant['bucket_ceilings']==CEILINGS,'Native phase ceilings differ')
     limits=operating_limits(grant)
     require(0<limits['maximum_single_allocation_seconds']<=limits['maximum_outstanding_gpu_seconds']<=grant['project_ceiling'],
