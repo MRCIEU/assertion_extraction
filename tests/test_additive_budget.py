@@ -16,3 +16,15 @@ class AdditiveBudget(unittest.TestCase):
   self.confirm['approved']=False
   with patch('schema_study.execution.work_package_authority.bound_document',side_effect=self.bound):
    with self.assertRaises(ValueError):validate_live_budget_extension({'confirmation':'confirmation'},self.new,self.old)
+
+class AttemptExtension(unittest.TestCase):
+ def test_exact_increment_only(self):
+  from schema_study.execution.native_authority import validate_attempt_limit_extension
+  parent={'unit_attempt_limits':{'fixed':1}};current={'unit_attempt_limits':{'fixed':2},'parent_authority':'parent','attempt_limit_confirmation':'proof'}
+  proof={'approved':True,'parent_authority':'parent','unit_attempt_limits':{'fixed':2}}
+  with patch('schema_study.execution.work_package_authority.bound_document',return_value=proof):
+   validate_attempt_limit_extension(parent,current)
+   for bad in [{'fixed':3},{}, {'fixed':0}]:
+    with self.assertRaises(ValueError):validate_attempt_limit_extension(parent,{**current,'unit_attempt_limits':bad})
+  with patch('schema_study.execution.work_package_authority.bound_document',return_value={**proof,'approved':False}):
+   with self.assertRaises(ValueError):validate_attempt_limit_extension(parent,current)

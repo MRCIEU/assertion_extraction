@@ -27,6 +27,19 @@ def require_recorded_limit_amendment(data, grant):
     return amendment
 
 
+def validate_attempt_limit_extension(parent, current):
+    """An exhausted attempt limit needs an exact additional researcher approval."""
+    from schema_study.execution.work_package_authority import bound_document
+    old=parent['unit_attempt_limits'];new=current['unit_attempt_limits']
+    changed={k:new.get(k) for k,v in old.items() if new.get(k)!=v}
+    if not changed:return
+    proof=bound_document(current.get('attempt_limit_confirmation'))
+    require(proof.get('approved') is True and proof.get('parent_authority')==current.get('parent_authority')
+            and proof.get('unit_attempt_limits')==changed,'Attempt extension lacks exact researcher approval')
+    require(all(type(new[k]) is int and new[k]==old[k]+1 for k in changed),
+            'Only one explicitly approved additional attempt per workload')
+
+
 def validate_authority(data,approval,grant,*,now):
     from schema_study.execution.work_package_authority import bound_document
     project=effective_project(data)
@@ -59,7 +72,8 @@ def validate_authority(data,approval,grant,*,now):
         for k in ('work_package_id','project_id','ledger_path','project_ceiling','max_concurrency','bucket_ceilings','resource_envelope','valid_until'):
             require(current[k]==parent[k],'Continuation cannot expand or transfer authority')
         if operating_limits(current)!=operating_limits(parent):require_recorded_limit_amendment(data,current)
-        for k in ('frozen_units','unit_buckets','unit_attempt_limits'):
+        validate_attempt_limit_extension(parent,current)
+        for k in ('frozen_units','unit_buckets'):
             require(all(current[k].get(x)==v for x,v in parent[k].items()),'Historical execution authority changed')
         ancestry.append(parent_ref);current=parent
     else:require(False,'Authority chain too deep')
