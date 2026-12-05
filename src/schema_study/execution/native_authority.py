@@ -18,9 +18,21 @@ def validate_authority(data,approval,grant,*,now):
     source=bound_document(grant['confirmation']);require(source['approved'] is True,'Researcher approval absent')
     permission=bound_document(grant['resource_permission']);require(permission['account_eligible'] is True and permission['scheduler_gpu_limit']>=6,'Account capacity not permitted')
     require(grant['resource_envelope'] in project['work_package_resource_envelopes'],'Native envelope not recorded')
+    ancestry=[approval['delegated_work_package']];current=grant
+    for _ in range(16):
+        parent_ref=current.get('parent_authority')
+        if parent_ref is None:break
+        require(parent_ref not in ancestry,'Cyclic continuation authority')
+        parent=bound_document(parent_ref)
+        for k in ('work_package_id','project_id','ledger_path','project_ceiling','max_concurrency','maximum_outstanding_gpu_seconds','bucket_ceilings','resource_envelope','valid_until'):
+            require(current[k]==parent[k],'Continuation cannot expand or transfer authority')
+        for k in ('frozen_units','unit_buckets','unit_attempt_limits'):
+            require(all(current[k].get(x)==v for x,v in parent[k].items()),'Historical execution authority changed')
+        ancestry.append(parent_ref);current=parent
+    else:require(False,'Authority chain too deep')
     for phase in data['phases'].values():
         ref=phase['approval'].get('delegated_work_package')
-        if ref and bound_document(ref).get('work_package_id')==grant['work_package_id']:require(ref==approval['delegated_work_package'],'Native authority cannot reset')
+        if ref and bound_document(ref).get('work_package_id')==grant['work_package_id']:require(ref in ancestry,'Native authority cannot reset or fork')
     return grant
 
 
@@ -36,7 +48,9 @@ def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
     for key,entry in data['entries'].items():
         if entry['state']=='released':continue
         phase=data['phases'][data['entry_phases'][key]]
-        if phase['approval'].get('delegated_work_package')!=approval['delegated_work_package']:continue
+        from schema_study.execution.work_package_authority import bound_document
+        other=phase['approval'].get('delegated_work_package')
+        if other!=approval['delegated_work_package'] and (not other or bound_document(other).get('work_package_id')!=grant.get('work_package_id')):continue
         if phase['approval'].get('budget_class')==bucket:consumed+=entry['actual_gpu_seconds'] if entry['state']=='settled' else entry['reserved_gpu_seconds']
         for uid in set(entry['proposal']['unit_ids']) & set(attempts):attempts[uid]+=1
     require(consumed+proposal['walltime_seconds']<=CEILINGS[bucket],'Native purpose envelope exceeded')

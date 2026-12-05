@@ -4,7 +4,7 @@
 #SBATCH --ntasks=1
 #SBATCH --no-requeue
 #SBATCH --export=NIL
-#SBATCH --signal=B:USR1@60
+#SBATCH --signal=B:USR1@900
 # DISABLED PREPARATION TEMPLATE. External account/partition/QOS/typed GRES,
 # CPU/memory/time must be bound to an explicitly approved BP1 profile.
 # Merely invoking this script does not create a reservation or approval.

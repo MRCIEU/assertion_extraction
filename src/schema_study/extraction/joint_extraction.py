@@ -11,7 +11,7 @@ that turns preparation into formal execution.
 from __future__ import annotations
 import importlib.metadata as metadata
 import importlib.util
-import errno, hashlib, json, math, os, random, shutil, tempfile
+import errno, hashlib, json, math, os, random, shutil, tempfile, time
 from pathlib import Path
 from schema_study.design.joint_contract import canonical, identity, parse_output
 from schema_study.execution.production_assets import QWEN8_REVISION, BIOMEDBERT_REVISION
@@ -384,7 +384,7 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
                  {'params':[p for n,p in named if 'bias' in n.lower() or 'norm' in n.lower()],'weight_decay':0.}]
             optimizer=torch.optim.AdamW(groups,lr=s['learning_rate'],betas=tuple(s['betas']),eps=s['epsilon'])
         steps_per_epoch=math.ceil(len(train_rows)/s['effective_batch_size']);total_steps=steps_per_epoch*s['epochs']
-        if stop_after_step is not None and (type(stop_after_step) is not int or not 0<stop_after_step<=total_steps or stop_after_step%steps_per_epoch):raise ValueError('Invalid bounded training stop')
+        if stop_after_step is not None and (type(stop_after_step) is not int or not 0<stop_after_step<=total_steps):raise ValueError('Invalid bounded training stop')
         order_hash=identity([[x['example_id'] for x in ordered_examples(train_rows,s['seed'],e)] for e in range(s['epochs'])])
         scheduler=get_linear_schedule_with_warmup(optimizer,math.floor(total_steps*s['warmup_ratio']),total_steps)
         step=start_epoch=start_cursor=0;best=best_step=best_checkpoint=None;checkpoint=Path(resume) if resume else None
@@ -398,10 +398,19 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
                 best_header=json.loads((Path(best_checkpoint)/'header.json').read_text())
                 if best_header['binding']!=binding or best_header['step']!=best_step:raise ValueError('Prior best checkpoint identity differs')
         optimizer.zero_grad(set_to_none=True)
+        budget=getattr(gate,'allocation_time',None)
+        def suspend(epoch,cursor,reason):
+            saved=_save_checkpoint(root/'boundary_checkpoints',checkpoint_header(binding,step,epoch,cursor,total_steps,order_hash,best_score=best,best_step=best_step,best_checkpoint=best_checkpoint),model,optimizer,scheduler,group,torch)
+            _verify_checkpoint(saved)
+            result={'binding':binding,'status':'paused_at_optimizer_checkpoint','resume_checkpoint':str(saved),'completed_steps':step,'total_steps':total_steps,'formal_training_complete':False,'reason':reason,'allocation_time':budget.observation() if budget else None}
+            atomic_json(root/'continuation.json',result);return result
         for epoch in range(start_epoch,s['epochs']):
             rows=ordered_examples(train_rows,s['seed'],epoch);cursor=start_cursor if epoch==start_epoch else 0
             if cursor>len(rows) or (cursor<len(rows) and cursor%16):raise ValueError('Checkpoint cursor is not an optimizer boundary')
             while cursor<len(rows):
+                if (stop_after_step is not None and step>=stop_after_step) or (budget and not budget.can_start('training_update',90 if group=='B' else 30)):
+                    return suspend(epoch,cursor,'planned_step_or_time_boundary')
+                started=time.monotonic()
                 require_gate(gate,condition,'train',configuration)
                 chunk=rows[cursor:cursor+s['effective_batch_size']];loss_sum=0.
                 for row in chunk:
@@ -421,12 +430,16 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
                     if not bool(torch.isfinite(loss)):raise RuntimeError('Non-finite loss; stopping without retry')
                     loss_sum+=float(loss.detach());(loss/len(chunk)).backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(),s['gradient_clip_norm']);optimizer.step();scheduler.step();optimizer.zero_grad(set_to_none=True)
+                torch.cuda.synchronize()
+                if budget:budget.observe('training_update',time.monotonic()-started)
                 cursor+=len(chunk);step+=1
                 with (root/'progress.jsonl').open('a') as handle:handle.write(canonical({'binding':binding,'epoch':epoch,'step':step,'cursor':cursor,'example_mean_loss':loss_sum/len(chunk),'learning_rate':scheduler.get_last_lr()})+'\n');handle.flush()
                 if cursor<len(rows) and step%rt['checkpoint_interval_steps']==0:
                     _save_checkpoint(root/'checkpoints',checkpoint_header(binding,step,epoch,cursor,total_steps,order_hash,best_score=best,best_step=best_step,best_checkpoint=best_checkpoint),model,optimizer,scheduler,group,torch)
             if group=='C':
-                score=_encoder_dev_score(model,tokenizer,dev_rows,configuration,gate,condition)
+                from schema_study.execution.allocation_time import PlannedStop
+                try:score=_encoder_dev_score(model,tokenizer,dev_rows,configuration,gate,condition)
+                except PlannedStop:return suspend(epoch,cursor,'development_pending_after_complete_training_epoch')
                 with (root/'development_metrics.jsonl').open('a') as metrics:
                     metrics.write(canonical({'binding':binding,'epoch':epoch+1,'global_step':step,'split':'biored/dev','metric':'positive_predicate_micro_f1','score':score,'previous_best':best})+'\n')
                     metrics.flush();os.fsync(metrics.fileno())
@@ -455,6 +468,11 @@ def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition,*,obser
     tp=fp=fn=0;model.eval();s=configuration['scientific']
     with torch.no_grad():
         for row in rows:
+            budget=getattr(gate,'allocation_time',None)
+            if budget and not budget.can_start('development',10):
+                from schema_study.execution.allocation_time import PlannedStop
+                raise PlannedStop('Resume complete development assessment before advancing epoch')
+            started=time.monotonic()
             require_gate(gate,condition,'train',configuration)
             encoded=encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap'])
             check_encoder_limits(encoded,configuration['runtime'])
@@ -462,6 +480,7 @@ def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition,*,obser
             prediction={p for p,v in zip(row['predicate_labels'],r.sigmoid().tolist()) if v>=s['relation_threshold']};gold=set(row['target']['relations'])
             tp+=len(prediction&gold);fp+=len(prediction-gold);fn+=len(gold-prediction)
             if observer is not None:observer(row,encoded,outputs)
+            if budget:budget.observe('development',time.monotonic()-started)
     return 2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else 0.
 
 
@@ -502,6 +521,12 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
         if row['split'] not in ('dev','test','bc8'):raise ValueError('Formal inference split not permitted')
         expected.append(row['example_id'])
         if store.contains(row['example_id']):continue
+        budget=getattr(gate,'allocation_time',None)
+        if budget and not budget.can_start('inference_request',60):
+            snap=Path(output)/'prediction_snapshot.json';atomic_json(snap,snapshot_predictions(output))
+            result={'status':'paused_at_request_boundary','binding':binding,'scientific_result_accepted':False,'prediction_snapshot':{'path':str(snap),'sha256':_file_hash(snap)},'allocation_time':budget.observation()}
+            atomic_json(Path(output)/'continuation.json',result);return result
+        started=time.monotonic()
         last_grant=require_gate(gate,condition,'evaluate',configuration)
         try:
             with torch.no_grad():
@@ -525,6 +550,7 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
                             'logical_context_tokens':capacities['logical_context_tokens'],'max_actual_window_tokens':capacities['max_actual_window_tokens']}
             store.put(row['example_id'],{**record,'condition_id':row['condition_id'],'document_id':row['document_id'],'candidate_id':row['candidate_id'],'dataset':row['dataset'],'split':row['split'],
                 'execution_receipt':last_grant,'model_revision':s['revision'],'configuration_sha256':identity(configuration),'data_identity':data_identity})
+            if budget:budget.observe('inference_request',time.monotonic()-started)
         except Exception as error:
             store.put(row['example_id'],{'status':'runtime_failure','prediction':None,'error_type':type(error).__name__,'condition_id':row['condition_id'],'execution_receipt':last_grant})
             # No hidden OOM/infrastructure retry; preserve failure and stop.
@@ -540,7 +566,7 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
 
 
 def run_condition(bundle_path,condition,configuration,paths,output,gate,*,mode,split=None,
-                  data_identity,checkpoint=None,resume=None,partition=None,stop_after_step=None):
+                  data_identity,checkpoint=None,resume=None,partition=None,stop_after_step=None,segment=None):
     """Common governed dispatch. Bundle loader remains the sole population owner."""
     from schema_study.design.study_package import iter_examples
     if mode=='train':
@@ -551,8 +577,8 @@ def run_condition(bundle_path,condition,configuration,paths,output,gate,*,mode,s
             output,gate,data_identity=data_identity,resume=resume,stop_after_step=stop_after_step)
     if mode in ('infer','evaluate'):
         if split not in ('dev','test','bc8'):raise ValueError('Explicit formal evaluation split required')
-        from schema_study.execution.accepted_runtime import partition_rows
+        from schema_study.execution.accepted_runtime import partition_rows, segment_rows
         return evaluate(condition,configuration,paths,
-            partition_rows(iter_examples(bundle_path,condition,split,include_target=False),partition),output,gate,
+            segment_rows(partition_rows(iter_examples(bundle_path,condition,split,include_target=False),partition),segment),output,gate,
             data_identity=data_identity,checkpoint=checkpoint,resume=resume)
     raise ValueError('Unsupported execution mode')

@@ -50,3 +50,18 @@ def merge_partition_records(paths, expected_ids):
             seen.add(key);rows.append(row)
     require(seen==expected,'Incomplete partition union')
     return rows
+
+
+def segment_rows(rows, segment):
+    """Select exact pending IDs within the original verified scientific partition."""
+    if segment is None:
+        yield from rows;return
+    from schema_study.execution.runtime_binding import read_bound
+    from schema_study.design.joint_contract import identity
+    selected=read_bound(segment['request_ids']);require(isinstance(selected,list) and len(selected)==len(set(selected))>0,'Invalid segment population')
+    require(identity(selected)==segment['expected_ids_sha256'] and len(selected)==segment['expected_records'],'Segment identity differs')
+    wanted=set(selected);found=[]
+    for row in rows:
+        if row['example_id'] in wanted:found.append(row)
+    require([x['example_id'] for x in found]==selected,'Segment is outside original partition or order differs')
+    yield from found

@@ -9,3 +9,20 @@ BiomedBERT retains ten epochs and its full scheduler. An approval-bound stop at 
 The researcher's revised semantic decision supersedes the earlier exclusion of automatic support and completeness. The fixed RoBERTa-large-MNLI assets and safe environment are retained. Forward support and reverse atomic recall remain provisional, with all three probabilities and unavailable outcomes preserved. Human review uses the fixed source quality cases and a reproducible target of 120 judgement pairs. The reviewer interface excludes model, schema and automatic judgement metadata; sampling keys and inclusion probabilities remain private. Original sanity failures are separately retained as purposive diagnostic cases, not silently removed or treated as representative error rates.
 
 Source localisation and decomposition validation are separately bounded. Their success does not authorise the full frozen reference-positive sample, constitute human acceptance, or complete semantic evaluation. Figure inputs retain structured estimates, denominators, status, correspondence and provenance; no invented values or decorative dashboard are introduced.
+
+Continuation allocations retain the original scientific condition and full scheduler
+horizon. A hash-bound pending-request segment is a subset of an existing scientific
+partition, never a new sample. Previously completed invalid outputs remain outcomes;
+only an explicitly identified technical interruption can enter a new segment.
+
+The runtime reserves fifteen minutes for training checkpoint publication and exit.
+It uses the largest recent operation duration with a safety factor before starting
+another request or optimiser update. Advance signals request a boundary stop rather
+than throwing inside an accumulation group. Interrupted development assessment is
+repeated from a checkpoint at the end of training for that epoch before selection
+or advancement. A published continuation receipt is not scientific completion.
+
+Authority extensions form an immutable parent chain. All generations share the
+original purpose-specific expenditure ceilings, and previous unit identities and
+attempt limits cannot be replaced. Future allocations require exact predecessor
+checkpoint identities; no background submission controller is installed.

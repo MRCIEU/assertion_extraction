@@ -77,6 +77,10 @@ def execute_backend(plan, rows, bindings, output: Path):
         model.eval()
         with ledger.open("x") as handle:
             for start in range(0, len(rows), limits["micro_batch_size"]):
+                budget=getattr(bindings,'allocation_time',None)
+                if budget and not budget.can_start('source_request',120):
+                    from schema_study.execution.allocation_time import PlannedStop
+                    raise PlannedStop('Source validation stopped before a new request; incomplete outputs retained')
                 batch = rows[start:start+limits["micro_batch_size"]]
                 stage("inference_request", request_index=start, sequence_tokens=batch[0]["input_tokens"])
                 torch.cuda.synchronize()
@@ -84,6 +88,7 @@ def execute_backend(plan, rows, bindings, output: Path):
                 results = transformers_generate(model, tokenizer, [r["prompt"] for r in batch], limits["max_new_tokens"], 0.0, 1)
                 torch.cuda.synchronize()
                 duration = time.perf_counter()-begin
+                if budget:budget.observe('source_request',duration)
                 batches.append({"requests":len(batch),"seconds":duration,"capacity":limits["micro_batch_size"]})
                 require(len(results) == len(batch), "Backend omitted requests")
                 for row, result in zip(batch, results):

@@ -374,6 +374,8 @@ def validate_formal_binding(plan, refs, *, now=None):
     from schema_study.execution.resource_contract import validate_profile, bind_workload
     validate_profile(approval, refs['profile']); bind_workload(approval, refs['proposal'], refs['workload'])
     require(timestamp(now or utc_now()) < timestamp(plan['expires_at']) <= timestamp(approval['valid_until']), 'Execution expired')
+    if 'safe_exit' in plan:
+        require(plan['safe_exit']==approval.get('safe_exit') and 600<=plan['safe_exit']['publication_seconds']<=900,'Unbound safe-exit policy')
     conditions = plan.get('formal_conditions')
     require(isinstance(conditions, list) and conditions, 'No formal conditions')
     require(len({(x['condition_id'], x['mode'], x.get('split')) for x in conditions}) == len(conditions),
@@ -580,6 +582,9 @@ def formal_runtime_context(manifest_path):
         from schema_study.execution.bp1_execution import slurm_fields, allocation_check, scheduler_allocation_check
         job = slurm_fields(subprocess.check_output([refs['profile']['scheduler_executables']['scontrol'], 'show', 'job', job_id, '-o'], text=True))
         scheduler_allocation_check(plan, job, dict(os.environ))
+        from schema_study.execution.allocation_time import AllocationTime
+        from schema_study.execution.bp1_execution import time_seconds
+        allocation_time=AllocationTime(time_seconds(job['TimeLimit'])-time_seconds(job['RunTime']),plan.get('safe_exit',{}).get('publication_seconds',900))
         from schema_study.execution.scientific_environment import verify_runtime, verify_large_binaries
         # Bind isolated quantization before verify_runtime imports Transformers/PEFT.
         groups = {x['group'] for x in plan['formal_conditions']}
@@ -602,6 +607,7 @@ def formal_runtime_context(manifest_path):
         output.mkdir(parents=True, exist_ok=False)
         atomic_json(output/'runtime_allocation.PRIVATE.json', {'job': job, 'diagnostics': diagnostics, 'manifest_sha256': file_hash(path)})
         gate = FormalRuntimeGate(_TOKEN, plan, refs, ledger, job_id)
+        gate.allocation_time=allocation_time
         try: yield gate
         finally: gate.active = False
 
@@ -644,15 +650,16 @@ def main():
     require(plan.get('executable') is True, 'Formal preparation is not execution authorisation')
     with formal_runtime_context(args.manifest) as gate:
         from schema_study.extraction.joint_extraction import run_condition
-        def stop(signum, frame): raise InterruptedError('Allocation stopping; no automatic retry')
+        def stop(signum, frame): gate.allocation_time.request_stop()
         signal.signal(signal.SIGTERM, stop); signal.signal(signal.SIGUSR1, stop)
         for spec in plan['formal_conditions']:
             condition, config = execution_inputs(spec, gate.refs)
             gate.select_condition(spec)
             output = Path(plan['output_dir'])/digest([spec['condition_id'], spec['mode'], spec.get('split'), spec.get('partition')])
-            run_condition(spec['bundle_ref']['path'], condition, config, spec['paths'], output, gate,
+            result=run_condition(spec['bundle_ref']['path'], condition, config, spec['paths'], output, gate,
                           mode=spec['mode'], split=spec.get('split'), data_identity=spec['data_identity'],
-                          checkpoint=spec.get('checkpoint'), resume=spec.get('resume'), partition=spec.get('partition'), stop_after_step=spec.get('stop_after_step'))
+                          checkpoint=spec.get('checkpoint'), resume=spec.get('resume'), partition=spec.get('partition'), stop_after_step=spec.get('stop_after_step'),segment=spec.get('segment'))
+            if result.get('status','').startswith('paused_'):break
 
 
 if __name__ == '__main__':
