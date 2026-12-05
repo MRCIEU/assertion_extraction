@@ -23,7 +23,7 @@ class SourceObservationTests(unittest.TestCase):
    self.assertEqual(len(records),len(rows));self.assertEqual(len(timings),len(rows));self.assertEqual(generated.call_count,len(rows));self.assertEqual(metrics['requests'],len(rows))
    return timings
  def test_both_source_methods_complete_multiple_requests_without_condition(self):
-  for method in ('localisation','decomposition'):
+  for method in ('localisation','decomposition','indexed_source'):
    rows=[{'request_id':str(i),'method':method,'semantic_request':{'synthetic':True},'prompt':'synthetic','input_tokens':1} for i in range(2)]
    times=self.run_backend(rows)
    self.assertEqual([x['method'] for x in times],[method,method]);self.assertTrue(all('condition' not in x for x in times))
