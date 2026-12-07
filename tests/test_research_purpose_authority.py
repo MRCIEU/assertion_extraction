@@ -25,3 +25,18 @@ class PurposeLimits(unittest.TestCase):
   self.d={'entries':{'old':{'state':'settled','actual_gpu_seconds':0,'proposal':{'unit_ids':['synthetic']}}},'entry_phases':{'old':'phase'},'phases':{'phase':{'approval':{'delegated_work_package':'grant','budget_class':'source_processing'}}}}
   with patch('schema_study.execution.work_package_authority.bound_document',return_value=self.g):
    with self.assertRaisesRegex(ValueError,'attempt'):self.check()
+
+class ExplicitWorkerAuthority(unittest.TestCase):
+ def test_worker_limit_is_explicit_and_bounded_by_project(self):
+  from schema_study.execution.research_purpose_authority import validate_authority
+  env={'state':'approved','purpose_subceilings':{'validation':4200},'maximum_additional_gpu_seconds':4200,'maximum_workers':6,'maximum_attempts_per_logical_allocation':2}
+  project={'project_id':'synthetic','ledger_path':'/synthetic/ledger','max_concurrency':6,'valid_until':'2026-12-13T23:59:00+00:00','work_package_resource_envelopes':['envelope']}
+  grant={'version':'bounded-research-purpose-authority-v1','state':'approved','project_id':'synthetic','ledger_path':'/synthetic/ledger','resource_envelope':'envelope','confirmation':'confirmation','purpose_ceilings':{'validation':4200},'valid_from':'2026-12-07T21:04:22+00:00','valid_until':project['valid_until'],'maximum_workers':6,'maximum_attempts':2,'frozen_sample':'sample','source_specification':'spec','work_package_id':'synthetic-validation'}
+  approval={'project_id':'synthetic','ledger_path':'/synthetic/ledger','valid_until':project['valid_until']}
+  with patch('schema_study.execution.research_purpose_authority.effective_project',return_value=project),patch('schema_study.execution.work_package_authority.bound_document',side_effect=lambda key: {'envelope':env,'confirmation':{'approved':True},'sample':{},'spec':{}}[key]):
+   validate_authority({'phases':{}},approval,grant,now='2026-12-07T21:05:00+00:00')
+   for workers in (0,7,True):
+    grant['maximum_workers']=workers;env['maximum_workers']=workers
+    with self.assertRaisesRegex(ValueError,'Worker'):validate_authority({'phases':{}},approval,grant,now='2026-12-07T21:05:00+00:00')
+   grant['maximum_workers']=6;env['maximum_workers']=2
+   with self.assertRaisesRegex(ValueError,'Worker'):validate_authority({'phases':{}},approval,grant,now='2026-12-07T21:05:00+00:00')
