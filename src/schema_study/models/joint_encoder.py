@@ -87,8 +87,8 @@ def encode_schema(tokenizer,messages,*,max_length=512,overlap=64):
     return _cached_schema(tokenizer,schema_text(messages),max_length,overlap)
 
 
-def encode_source(tokenizer,example,*,max_length=512,overlap=64):
-    text=example['source_text'];encoded=_encode_text(tokenizer,text,max_length,overlap)
+def encode_source(tokenizer,example,*,max_length=512,overlap=64,text_encoder=None):
+    text=example['source_text'];encoded=(text_encoder or _encode_text)(tokenizer,text,max_length,overlap)
     offsets=encoded['offset_mapping']
     return {'windows':encoded['windows'],'source_token_count':encoded['token_count'],'source_token_ids':encoded['input_ids'],
             'offset_mapping':offsets,'source_processed_tokens':encoded['processed_tokens'],'source_window_count':encoded['window_count'],
@@ -97,8 +97,8 @@ def encode_source(tokenizer,example,*,max_length=512,overlap=64):
             'truncated':False,'window_policy':'all_tokens_overlap_mean_v1'}
 
 
-def encode_document(tokenizer,example,*,max_length=512,overlap=64):
-    source=encode_source(tokenizer,example,max_length=max_length,overlap=overlap)
+def encode_document(tokenizer,example,*,max_length=512,overlap=64,text_encoder=None):
+    source=encode_source(tokenizer,example,max_length=max_length,overlap=overlap,text_encoder=text_encoder)
     schema=encode_schema(tokenizer,example['messages'],max_length=max_length,overlap=overlap)
     payload=json.loads(example['messages'][1]['content'])
     expected=mark_source(example['source_text'],sorted({(m['start'],m['end']) for m in example['mentions_a']}),
@@ -166,13 +166,19 @@ def build_joint_encoder(base, entity_count, predicate_count, *, dropout=.1):
             self.dropout=nn.Dropout(dropout)
             self.entity_head=nn.Linear(hidden*2,entity_count)
             self.predicate_head=nn.Linear(hidden*5,predicate_count)
+        def _timing_phase(self,name):
+            from contextlib import nullcontext
+            meter=getattr(self,'timing_observer',None)
+            return meter.phase(name,cuda=True) if meter is not None else nullcontext()
         def forward(self, encoded):
             device=next(self.parameters()).device
             def encode_segment(windows,length):
                 accum=None;counts=torch.zeros(length,device=device)
                 for window in windows:
-                    ids=torch.tensor([window['input_ids']],device=device)
-                    hidden=self.encoder(input_ids=ids,attention_mask=torch.ones_like(ids)).last_hidden_state[0]
+                    with self._timing_phase('host_to_device'):
+                        ids=torch.tensor([window['input_ids']],device=device);mask=torch.ones_like(ids)
+                    with self._timing_phase('encoder_forward'):
+                        hidden=self.encoder(input_ids=ids,attention_mask=mask).last_hidden_state[0]
                     selected=hidden[window['source_positions']]
                     if accum is None:accum=torch.zeros((length,selected.shape[-1]),device=device,dtype=selected.dtype)
                     indices=torch.arange(window['source_start'],window['source_end'],device=device)

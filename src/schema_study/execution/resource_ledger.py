@@ -480,6 +480,55 @@ class ResourceLedger:
             self._save(data)
             return token
 
+    def check_runtime_claim(self, execution_id, job_id, *, manifest_sha256=None, dependencies=(), now=None, reuse_history=True):
+        """Validate historical bytes under lock, then recheck live authority each call.
+
+        Mutation methods deliberately continue to call the uncached _load().
+        """
+        from schema_study.execution.validated_history import ValidatedHistory
+        with self._locked():
+            if not hasattr(self, '_runtime_history'):
+                self._runtime_history=ValidatedHistory()
+            def live(data):
+                moment=now or utc_now()
+                if reuse_history:self._runtime_history.live_authority_check(moment)
+                validate_approval(self.approval, now=moment)
+                entry=self._owned_entry(data,execution_id)
+                require(entry and entry['state']=='running' and entry.get('runtime_claimed')
+                        and str(entry.get('job_id'))==str(job_id), 'Canonical runtime claim unavailable')
+                require(not data['blocked'], 'Canonical ledger blocked')
+                require(not entry.get('revoked') and not self.approval.get('revoked'), 'Execution revoked')
+                if manifest_sha256 is not None:
+                    require(entry.get('execution_manifest_sha256')==manifest_sha256, 'Changed execution manifest')
+                proposal=entry['proposal']
+                require(proposal['identity'] in self.approval['identities'] and proposal['scheduler']==self.approval['scheduler'],
+                        'Execution identity or scheduler authority changed')
+                require(proposal['gpus']<=self.approval['max_gpus'] and proposal['walltime_seconds']<=self.approval['max_walltime_seconds'],
+                        'Reservation exceeds phase limits')
+                self._project_execution_check(data,entry['proposal'],moment,whole_allocation=False)
+                summary=self._summary(data)
+                require(summary['remaining_gpu_seconds']>=0 and summary['phase_remaining_gpu_seconds']>=0,
+                        'Resource limit exceeded')
+                project=effective_project(data) if data['version']=='resource-ledger-v2.1' else self.approval
+                from schema_study.execution.resource_project_amendment import reservation_concurrency_limit
+                concurrent_limit=reservation_concurrency_limit(data,proposal,now=moment) if data['version']=='resource-ledger-v2.1' else project['max_concurrency']
+                require(summary['open_allocations']<=concurrent_limit, 'Concurrency limit exceeded')
+                require(summary['outstanding_gpu_seconds']<=project.get('maximum_outstanding_gpu_seconds',project['total_gpu_seconds']),
+                        'Outstanding reservation limit exceeded')
+                require(all(v<=self.approval['limits'][k] for k,v in summary['workload_consumed_or_reserved'].items()),
+                        'Phase workload limit exceeded')
+                require(not project.get('revoked'), 'Project authority revoked')
+                return True
+            refs=list(dependencies)
+            def bound_live(data):
+                for ref in refs:
+                    if isinstance(ref, dict):
+                        require(not Path(ref['path']).is_symlink() and hashlib.sha256(Path(ref['path']).read_bytes()).hexdigest()==ref['sha256'],
+                                'Bound runtime dependency changed')
+                return live(data)
+            if not reuse_history:return bound_live(self._load())
+            return self._runtime_history.check(self,bound_live,[x['path'] if isinstance(x,dict) else x for x in refs])
+
     def _project_execution_check(self, data, proposal, moment, *, whole_allocation):
         if data['version']=='resource-ledger-v2.1':
             from schema_study.execution.resource_phases import validate_project

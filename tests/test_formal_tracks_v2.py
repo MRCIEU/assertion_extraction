@@ -41,6 +41,18 @@ def example_with_schema():
 
 
 class FormalTracksTests(unittest.TestCase):
+    def test_private_pretokenisation_snapshot_is_exact(self):
+        from schema_study.models.exact_inputs import ExactEncoderInputs
+        tok=SyntheticTokenizer();tok.backend_tokenizer=types.SimpleNamespace(to_str=lambda:'synthetic-tokenizer')
+        tok.special_tokens_map={'cls_token':'[CLS]','sep_token':'[SEP]'}
+        row=example_with_schema();original=encode_document(tok,row)
+        cache=ExactEncoderInputs(tok);self.assertEqual(cache(row),original)
+        changed=cache(row);changed['windows'][0]['input_ids'][0]=-1
+        self.assertEqual(cache(row),original)
+        tok.cls_token_id=999  # Mutating the caller cannot change the frozen private tokenizer.
+        self.assertEqual(cache(row),original)
+        cache.overlap=1
+        with self.assertRaises(ValueError):cache(row)
     def test_only_three_groups_and_nf4_parity(self):
         configs=configurations();self.assertEqual(set(configs),{'A','B','C'})
         for key in ['revision','tokenizer_revision','quantization','generation','enable_thinking']:

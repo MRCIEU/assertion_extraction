@@ -161,6 +161,15 @@ def combine_manifests(task, tokens):
                     'C training unit must contain actual training presentations for its optimizer steps')
             if unit.get('readiness_edge_backward_only'):
                 require(steps==0 and totals['training_examples']<=2 and all(c['entity']=='E0' and c['predicate']=='P0' for c in own_conditions.values()),'Edge backward check must remain bounded E0/P0')
+        builds=unit.get('exact_prefix_builds',[])
+        if builds:
+            require(unit['kind']=='inference' and len(builds)==1, 'One bounded exact prefix build required')
+            build=builds[0]
+            require(set(build)=={'input_sha256','input_tokens','count'} and build['count']==1,
+                    'Exact prefix build scope differs')
+            require(all(x['schema_prefix_sha256']==build['input_sha256'] and x['schema_prefix_tokens']==build['input_tokens'] for x in details),
+                    'Prefix does not match the fixed token population')
+            totals['input_tokens']+=integer(build['input_tokens'],'prefix input tokens',1)
         metadata = ({'formal_group': unit['formal_group'], 'task_version': unit['task_version'],
                      'target_kind': unit['target_kind'], **classifier_counts} if classifier else {})
         units.append({"unit_id": unit["unit_id"], "kind": unit["kind"], "identity": unit["identity"],
@@ -168,7 +177,7 @@ def combine_manifests(task, tokens):
                       **totals, "max_input_tokens_per_request": max(r["input_tokens"] for r in details),
                       "max_output_tokens_per_request": max(r["output_tokens_max"] for r in details),
                       "max_sequence_tokens": max(r['max_window_tokens'] if classifier else r["input_tokens"] + r["target_tokens"] + r["output_tokens_max"] for r in details),
-                      "items": details, **metadata})
+                      "items": details, **({"exact_prefix_builds":builds} if builds else {}), **metadata})
     require(set(all_items) == set(measured), "Unexpected token measurements")
     require(conditions == {digest(c) for c in expected_conditions}, "Scientific matrix incomplete; no silent condition removal")
     known = {u["unit_id"] for u in units}

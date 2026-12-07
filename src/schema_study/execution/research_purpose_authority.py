@@ -15,7 +15,7 @@ def validate_authority(data,approval,grant,*,now):
     require(grant['purpose_ceilings']==envelope['purpose_subceilings'] and sum(grant['purpose_ceilings'].values())==envelope['maximum_additional_gpu_seconds'],'Purpose capacity differs')
     require(timestamp(grant['valid_from'])<=timestamp(now)<timestamp(grant['valid_until'])<=timestamp(p['valid_until']),'Purpose authority expired')
     require(grant['maximum_workers']==envelope['maximum_workers']==2,'Worker ceiling differs')
-    require(grant['maximum_attempts']==envelope['maximum_attempts_per_logical_allocation']==2,'Attempt ceiling differs')
+    require(grant['maximum_attempts']==envelope['maximum_attempts_per_logical_allocation'] and grant['maximum_attempts'] in (1,2),'Attempt ceiling differs')
     require(approval['valid_until']==grant['valid_until'],'Derived phase lifetime differs')
     bound_document(grant['frozen_sample']);bound_document(grant['source_specification'])
     for phase in data['phases'].values():

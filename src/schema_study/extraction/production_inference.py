@@ -324,7 +324,7 @@ def candidate_scores(requests, completed=None, backend=None, ledger=None) -> dic
     return _run("candidate_scoring", requests, completed or {}, generate, ledger)
 
 
-def transformers_generate_tokens(model, tokenizer, rows, *, max_sequence_tokens, prefix=None, cache_identity=None, timings=None, max_batch_size=2):
+def transformers_generate_tokens(model, tokenizer, rows, *, max_sequence_tokens, prefix=None, cache_identity=None, timings=None, max_batch_size=2, generation_kwargs=None):
     """Opt-in profiling extension of the existing Transformers backend.
 
     The caller owns the existing allocation/approval gates. Stage 4P never calls
@@ -351,8 +351,11 @@ def transformers_generate_tokens(model, tokenizer, rows, *, max_sequence_tokens,
         # Supply full prompt and full mask. GenerationMixin removes exactly the
         # cached prefix and derives absolute cache_position and RoPE positions.
     with torch.inference_mode():
+        generation = dict(generation_kwargs or {'do_sample':False,'num_return_sequences':1})
+        if generation.get('do_sample',False) or generation.get('num_return_sequences',1)!=1:
+            raise ValueError('Fixed greedy single-output generation required')
         output = model.generate(**encoded, **kwargs, max_new_tokens=batch['max_new_tokens'],
-                                pad_token_id=tokenizer.pad_token_id, do_sample=False, num_return_sequences=1)
+                                pad_token_id=tokenizer.pad_token_id,eos_token_id=tokenizer.eos_token_id,**generation)
     return extract_outputs(output.tolist(), batch, tokenizer.eos_token_id, tokenizer.pad_token_id, tokenizer.decode)
 
 

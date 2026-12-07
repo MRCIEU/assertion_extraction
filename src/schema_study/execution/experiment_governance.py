@@ -534,13 +534,9 @@ class FormalRuntimeGate:
         bound = matches[0]
         require(bound['group'] == condition['group'] and bound['condition_sha256'] == digest(condition)
                 and bound['config_sha256'] == digest(config), 'Runtime condition/config changed')
-        with self.ledger._locked():
-            data = self.ledger._load()
-            entry = self.ledger._owned_entry(data, self.plan['execution_id'])
-            require(entry and entry['state'] == 'running' and entry.get('runtime_claimed')
-                    and entry['job_id'] == self.job_id, 'Canonical runtime claim unavailable')
-            self.ledger._project_execution_check(data, entry['proposal'], utc_now(), whole_allocation=False)
-            require(not data['blocked'], 'Canonical ledger blocked')
+        self.ledger.check_runtime_claim(self.plan['execution_id'], self.job_id,
+            manifest_sha256=self.plan.get('_manifest_sha256'),
+            dependencies=list(self.refs.get('_manifest_refs',{}).values())+([self.plan['_manifest_ref']] if self.plan.get('_manifest_ref') else []))
         return {'authorised': True, 'reservation_id': self.plan['reservation_id'], 'allocation_verified': True,
                 'identity_sha256': digest(self.plan['formal_binding']), 'execution_id': self.plan['execution_id'],
                 'condition_id': cid, 'job_id': self.job_id}
@@ -554,6 +550,8 @@ def formal_runtime_context(manifest_path):
     registered, reserved, submitted once and bound by ResourceLedger.
     """
     path = Path(manifest_path); plan = json.loads(path.read_text())
+    plan['_manifest_sha256']=file_hash(path)
+    plan['_manifest_ref']={'path':str(path),'sha256':plan['_manifest_sha256']}
     require(plan.get('executable') is True and plan.get('formal_contract') == VERSION, 'Formal execution disabled')
     from schema_study.execution.site_paths import require_configured
     require_configured(CANONICAL_LEDGER)

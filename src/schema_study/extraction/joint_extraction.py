@@ -417,6 +417,8 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
                 _verify_checkpoint(best_checkpoint)
                 best_header=json.loads((Path(best_checkpoint)/'header.json').read_text())
                 if best_header['binding']!=binding or best_header['step']!=best_step:raise ValueError('Prior best checkpoint identity differs')
+        from schema_study.models.exact_inputs import ExactEncoderInputs
+        training_inputs=ExactEncoderInputs(tokenizer,max_length=s['window_length'],overlap=s['window_overlap']) if group=='C' else None
         optimizer.zero_grad(set_to_none=True)
         budget=getattr(gate,'allocation_time',None)
         def suspend(epoch,cursor,reason):
@@ -444,7 +446,7 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
                         loss=assistant_position_loss(model,batch)
                     else:
                         from schema_study.models.joint_encoder import encode_document, joint_loss, check_encoder_limits
-                        encoded=encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap'])
+                        encoded=training_inputs(row)
                         check_encoder_limits(encoded,rt)
                         with torch.autocast(device_type='cuda',dtype=torch.bfloat16):loss=joint_loss(model(encoded),row['target'],row['entity_labels'],row['predicate_labels'])
                     if not bool(torch.isfinite(loss)):raise RuntimeError('Non-finite loss; stopping without retry')
@@ -458,7 +460,11 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
                     _save_checkpoint(root/'checkpoints',checkpoint_header(binding,step,epoch,cursor,total_steps,order_hash,best_score=best,best_step=best_step,best_checkpoint=best_checkpoint),model,optimizer,scheduler,group,torch)
             if group=='C':
                 from schema_study.execution.allocation_time import PlannedStop
-                try:score=_encoder_dev_score(model,tokenizer,dev_rows,configuration,gate,condition)
+                try:
+                    from schema_study.extraction_evaluation.development_records import DevelopmentRecords
+                    with DevelopmentRecords(root/('development-epoch-%02d'% (epoch+1)),step,condition,s['relation_threshold']) as records:
+                        score=_encoder_dev_score(model,tokenizer,dev_rows,configuration,gate,condition,observer=records.record)
+                        records.complete(len(dev_rows))
                 except PlannedStop:return suspend(epoch,cursor,'development_pending_after_complete_training_epoch')
                 with (root/'development_metrics.jsonl').open('a') as metrics:
                     metrics.write(canonical({'binding':binding,'epoch':epoch+1,'global_step':step,'split':'biored/dev','metric':'positive_predicate_micro_f1','score':score,'previous_best':best})+'\n')
@@ -486,6 +492,9 @@ def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition,*,obser
     import torch
     from schema_study.models.joint_encoder import encode_document, check_encoder_limits
     tp=fp=fn=0;model.eval();s=configuration['scientific']
+    from schema_study.models.exact_inputs import ExactEncoderInputs,accepted_evaluation_reuse
+    inputs=ExactEncoderInputs(tokenizer,max_length=s['window_length'],overlap=s['window_overlap'])
+    reuse=accepted_evaluation_reuse(model,gate,identity([condition,configuration,'fixed-development-state']),condition=condition,configuration=configuration)
     with torch.no_grad():
         for row in rows:
             budget=getattr(gate,'allocation_time',None)
@@ -494,9 +503,9 @@ def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition,*,obser
                 raise PlannedStop('Resume complete development assessment before advancing epoch')
             started=time.monotonic()
             require_gate(gate,condition,'train',configuration)
-            encoded=encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap'])
+            encoded=inputs(row)
             check_encoder_limits(encoded,configuration['runtime'])
-            outputs=model(encoded);_,_,r=outputs
+            outputs=reuse.forward(encoded,cache_document=gate.plan['encoder_evaluation_reuse']['mode']!='schema',source_identity=identity(row['source_text'])) if reuse else model(encoded);_,_,r=outputs
             prediction={p for p,v in zip(row['predicate_labels'],r.sigmoid().tolist()) if v>=s['relation_threshold']};gold=set(row['target']['relations'])
             tp+=len(prediction&gold);fp+=len(prediction-gold);fn+=len(gold-prediction)
             if observer is not None:observer(row,encoded,outputs)
@@ -530,6 +539,11 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
     import torch
     if group=='C':model.load_state_dict(torch.load(Path(checkpoint)/'model.pt',map_location='cpu',weights_only=True),strict=True)
     s=configuration['scientific'];rt=configuration['runtime']
+    encoder_inputs=encoder_reuse=None
+    if group=='C':
+        from schema_study.models.exact_inputs import ExactEncoderInputs,accepted_evaluation_reuse
+        encoder_inputs=ExactEncoderInputs(tokenizer,max_length=s['window_length'],overlap=s['window_overlap'])
+        encoder_reuse=accepted_evaluation_reuse(model,gate,identity([binding,header,str(checkpoint)]),condition=condition,configuration=configuration)
     if rt.get('prediction_storage') == 'incremental-lossless-v1':
         from schema_study.preservation.prediction_storage import IncrementalPredictionStore
         store=IncrementalPredictionStore(output,identity([binding,str(checkpoint)]))
@@ -565,9 +579,9 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
                     record={**parsed,'raw_output':raw,'generated_token_ids':tail,'finish_reason':'eos' if complete else 'length','input_tokens':len(ids),'output_tokens':len(tail),'input_sha256':identity(ids),'generation_seconds':time.monotonic()-started}
                 else:
                     from schema_study.models.joint_encoder import encode_document, decode_heads, check_encoder_limits
-                    encoded=encode_document(tokenizer,row,max_length=s['window_length'],overlap=s['window_overlap'])
+                    encoded=encoder_inputs(row)
                     capacities=check_encoder_limits(encoded,rt)
-                    a,b,r=model(encoded);value=decode_heads(a.tolist(),b.tolist(),r.sigmoid().tolist(),row['entity_labels'],row['predicate_labels'],s['relation_threshold'])
+                    a,b,r=encoder_reuse.forward(encoded,cache_document=gate.plan['encoder_evaluation_reuse']['mode']!='schema',source_identity=identity(row['source_text'])) if encoder_reuse else model(encoded);value=decode_heads(a.tolist(),b.tolist(),r.sigmoid().tolist(),row['entity_labels'],row['predicate_labels'],s['relation_threshold'])
                     record={'status':'valid_positive' if value['relations'] else 'valid_negative','prediction':value,'source_tokens':encoded['source_token_count'],'windows':len(encoded['windows']),
                             'schema_tokens':encoded['schema_token_count'],'schema_windows':encoded['schema_window_count'],'processed_tokens':encoded['total_processed_tokens'],'schema_sha256':encoded['schema_sha256'],
                             'logical_context_tokens':capacities['logical_context_tokens'],'max_actual_window_tokens':capacities['max_actual_window_tokens']}

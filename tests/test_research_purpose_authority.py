@@ -19,3 +19,9 @@ class PurposeLimits(unittest.TestCase):
   with patch('schema_study.execution.work_package_authority.bound_document',return_value=self.g):
    with self.assertRaises(ValueError):self.check()
    self.q['walltime_seconds']=1100;self.check()
+
+ def test_one_attempt_scope_cannot_recover(self):
+  self.g['maximum_attempts']=1
+  self.d={'entries':{'old':{'state':'settled','actual_gpu_seconds':0,'proposal':{'unit_ids':['synthetic']}}},'entry_phases':{'old':'phase'},'phases':{'phase':{'approval':{'delegated_work_package':'grant','budget_class':'source_processing'}}}}
+  with patch('schema_study.execution.work_package_authority.bound_document',return_value=self.g):
+   with self.assertRaisesRegex(ValueError,'attempt'):self.check()

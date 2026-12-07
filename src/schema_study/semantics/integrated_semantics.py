@@ -110,3 +110,24 @@ def semantic_candidate_union(candidates, predictions, expected, *, frozen_sample
     return {'candidate_ids':sorted(selected),'occurrences':[r for r in rows if r['candidate_id'] in selected],
             'selection':'reference-positive plus any predicted-positive across all settings/conditions',
             'localisation_once_per_candidate':True,'unlocalisable_predictions_retained':True}
+
+
+def prepare_indexed_source_measurement(request,raw,*,complete=True,certainty_lookup=None,verified_atom_mentions=None):
+    """Integrate saved outputs without generation, NLI execution or inferred mentions.
+
+    Explicit atom spans use (finding index, atom index) keys and must match the
+    atom text exactly. Source-text offsets cannot be repurposed as atom offsets.
+    """
+    from schema_study.semantics.source_indexed import parse
+    from schema_study.semantics.source_adapters import mask_explicit_mentions,certainty_link
+    parsed=parse(request,raw,complete);rows=[]
+    for fi,f in enumerate(parsed['findings']):
+        certainty=certainty_link({**f,'source_hash':request['source_hash']},certainty_lookup or {})
+        for ai,atom in enumerate(f['atoms']):
+            masked=mask_explicit_mentions(atom['text'],(verified_atom_mentions or {}).get((fi,ai),[]))
+            rows.append({'finding_id':f['finding_id'],'atom':atom,'masked':masked,'certainty':certainty,
+                'support':{'status':'unavailable','value':None,'reason':'not_measured'},
+                'completeness':{'status':'unavailable','value':None,'reason':'not_measured'},
+                'semantic_correctness_verified':False,'human_review_completed':False})
+    return {'source':parsed,'measurement_rows':rows,'structural_validation_only':True,
+            'complete_source_population':False,'observed_positive_union_constructed':False}
