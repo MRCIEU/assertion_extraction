@@ -36,7 +36,7 @@ def fingerprint(paths):
 # deliberately distinct from model/data asset inventories (which have their own gates).
 AUTHORITY_REFERENCES={'parent_authority','resource_envelope','confirmation','source','specification',
     'source_specification','resource_permission','frozen_sample','resource_limits_amendment',
-    'attempt_limit_confirmation','evidence'}
+    'attempt_limit_confirmation','expiry_renewal','evidence'}
 
 def authority_dependencies(approval):
     refs=[];seen=set();root=None

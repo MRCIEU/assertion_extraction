@@ -51,7 +51,13 @@ def accepted_evaluation_reuse(model,gate,identity_value,*,condition,configuratio
             and evidence.get('logit_atol')==1e-5 and evidence.get('logit_rtol')==1e-5
             and evidence.get('mode')==spec['mode']):raise ValueError('Unaccepted encoder evaluation reuse')
     import torch
-    if evidence.get('format')!='paired-encoder-evaluation-acceptance/1' or evidence.get('condition_sha256')!=digest(condition) or evidence.get('configuration_sha256')!=digest(configuration):
+    from schema_study.execution.experiment_governance import canonical_condition
+    matched=evidence.get('condition_sha256')==digest(condition)
+    if not matched and spec.get('panel'):
+        panel=read_bound(spec['panel'])
+        matched=(evidence.get('condition_sha256')==digest(panel['condition'])
+                 and canonical_condition(panel['condition'])==condition and panel['configuration']==configuration)
+    if evidence.get('format')!='paired-encoder-evaluation-acceptance/1' or not matched or evidence.get('configuration_sha256')!=digest(configuration):
         raise ValueError('Evaluation receipt belongs to another scientific configuration')
     if not torch.cuda.is_available() or evidence.get('device_name')!=torch.cuda.get_device_name() or evidence.get('torch_version')!=torch.__version__:
         raise ValueError('Evaluation receipt belongs to another numerical runtime/device')

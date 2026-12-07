@@ -455,7 +455,7 @@ def train(condition,configuration,paths,examples,dev_examples,output,gate,*,data
                 torch.cuda.synchronize()
                 if budget:budget.observe('training_update',time.monotonic()-started)
                 cursor+=len(chunk);step+=1
-                with (root/'progress.jsonl').open('a') as handle:handle.write(canonical({'binding':binding,'epoch':epoch,'step':step,'cursor':cursor,'example_mean_loss':loss_sum/len(chunk),'learning_rate':scheduler.get_last_lr()})+'\n');handle.flush()
+                with (root/'progress.jsonl').open('a') as handle:handle.write(canonical({'binding':binding,'epoch':epoch,'step':step,'cursor':cursor,'example_mean_loss':loss_sum/len(chunk),'learning_rate':scheduler.get_last_lr(),'update_seconds':time.monotonic()-started,'presentations':len(chunk),'peak_allocated_bytes':torch.cuda.max_memory_allocated(),'peak_reserved_bytes':torch.cuda.max_memory_reserved()})+'\n');handle.flush()
                 if cursor<len(rows) and step%rt['checkpoint_interval_steps']==0:
                     _save_checkpoint(root/'checkpoints',checkpoint_header(binding,step,epoch,cursor,total_steps,order_hash,best_score=best,best_step=best_step,best_checkpoint=best_checkpoint),model,optimizer,scheduler,group,torch)
             if group=='C':
@@ -495,6 +495,7 @@ def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition,*,obser
     from schema_study.models.exact_inputs import ExactEncoderInputs,accepted_evaluation_reuse
     inputs=ExactEncoderInputs(tokenizer,max_length=s['window_length'],overlap=s['window_overlap'])
     reuse=accepted_evaluation_reuse(model,gate,identity([condition,configuration,'fixed-development-state']),condition=condition,configuration=configuration)
+    evaluation_started=time.monotonic()
     with torch.no_grad():
         for row in rows:
             budget=getattr(gate,'allocation_time',None)
@@ -510,6 +511,10 @@ def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition,*,obser
             tp+=len(prediction&gold);fp+=len(prediction-gold);fn+=len(gold-prediction)
             if observer is not None:observer(row,encoded,outputs)
             if budget:budget.observe('development',time.monotonic()-started)
+    if observer is not None and getattr(observer,'__self__',None) is not None:
+        records=observer.__self__
+        if hasattr(records,'path'):
+            atomic_json(records.path/'runtime.json',{'end_to_end_seconds':time.monotonic()-evaluation_started,'requests':len(rows),'cache_mode':gate.plan.get('encoder_evaluation_reuse',{}).get('mode','original'),'checkpoint_cache_lifetime':'this assessment only'})
     return 2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else 0.
 
 
@@ -552,11 +557,27 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
     else:raise ValueError('Unknown prediction storage contract')
     atomic_json(Path(output)/'model_loaded.json',{'status':'loaded','group':group,'checkpoint':str(checkpoint) if checkpoint else None,'seconds':load_seconds,'training_binding':checkpoint_training_binding(condition,configuration,data_identity,training_configuration),'evaluation_binding':binding})
     if resume is not None:store.import_resume(resume)
-    expected=[];last_grant=None
+    examples=list(examples)
+    if any(r['condition_id']!=condition['condition_id'] or r['split'] not in ('dev','test','bc8') for r in examples):
+        raise ValueError('Invalid formal prediction population')
+    expected=[r['example_id'] for r in examples];last_grant=None
+    if group=='B' and getattr(gate,'plan',{}).get('qwen_inference_reuse'):
+        from schema_study.extraction.formal_batching import evaluate_batched,validate_receipt
+        option=gate.plan['qwen_inference_reuse']
+        if option['mode']=='pretokenised_batch2':
+            batch_result=evaluate_batched(model,tokenizer,examples,condition,configuration,checkpoint,store,gate,output,data_identity=data_identity)
+            if not batch_result['complete']:
+                snap=Path(output)/'prediction_snapshot.json';atomic_json(snap,snapshot_predictions(output))
+                result={'status':'paused_at_request_boundary','binding':binding,'scientific_result_accepted':False,
+                        'prediction_snapshot':{'path':str(snap),'sha256':_file_hash(snap)},'batch_execution':batch_result}
+                atomic_json(Path(output)/'continuation.json',result);return result
+            examples=[]
+        else:
+            proof=validate_receipt(option,condition,configuration,checkpoint,gate,torch.cuda.get_device_name(),torch.__version__)
+            atomic_json(Path(output)/'explicit_baseline_fallback.json',proof)
     for row in examples:
         if row['condition_id']!=condition['condition_id']:raise ValueError('Evaluation condition identity differs')
         if row['split'] not in ('dev','test','bc8'):raise ValueError('Formal inference split not permitted')
-        expected.append(row['example_id'])
         if store.contains(row['example_id']):continue
         budget=getattr(gate,'allocation_time',None)
         if budget and not budget.can_start('inference_request',60):
@@ -584,7 +605,7 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
                     a,b,r=encoder_reuse.forward(encoded,cache_document=gate.plan['encoder_evaluation_reuse']['mode']!='schema',source_identity=identity(row['source_text'])) if encoder_reuse else model(encoded);value=decode_heads(a.tolist(),b.tolist(),r.sigmoid().tolist(),row['entity_labels'],row['predicate_labels'],s['relation_threshold'])
                     record={'status':'valid_positive' if value['relations'] else 'valid_negative','prediction':value,'source_tokens':encoded['source_token_count'],'windows':len(encoded['windows']),
                             'schema_tokens':encoded['schema_token_count'],'schema_windows':encoded['schema_window_count'],'processed_tokens':encoded['total_processed_tokens'],'schema_sha256':encoded['schema_sha256'],
-                            'logical_context_tokens':capacities['logical_context_tokens'],'max_actual_window_tokens':capacities['max_actual_window_tokens']}
+                            'logits':[a.tolist(),b.tolist(),r.tolist()],'logical_context_tokens':capacities['logical_context_tokens'],'max_actual_window_tokens':capacities['max_actual_window_tokens']}
             store.put(row['example_id'],{**record,'condition_id':row['condition_id'],'document_id':row['document_id'],'candidate_id':row['candidate_id'],'dataset':row['dataset'],'split':row['split'],
                 'execution_receipt':last_grant,'model_revision':s['revision'],'configuration_sha256':identity(configuration),'data_identity':data_identity})
             if budget:budget.observe('inference_request',time.monotonic()-started)

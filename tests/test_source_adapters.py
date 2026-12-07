@@ -40,4 +40,10 @@ class Tests(unittest.TestCase):
   row=result['measurement_rows'][0]
   self.assertTrue(row['atom']['alias_normalisation']['changed']);self.assertIsNone(row['completeness']['value']);self.assertEqual(row['masked']['status'],'unavailable');self.assertFalse(row['human_review_completed'])
 
+ def test_unavailable_certainty_and_original_identity(self):
+  f={'sentence_ids':[1],'source_hash':'h','quotations':['X.']}
+  v=certainty_link(f,{('h',1):{'quotation':'X.','score':None,'truncated':False,'status':'unavailable'}})
+  self.assertIsNone(v['score']);self.assertEqual(v['status'],'unavailable');self.assertEqual(v['source_hash'],'h')
+  self.assertEqual(v['sentence_ids'],[1])
+
 if __name__=='__main__':unittest.main()

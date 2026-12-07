@@ -376,6 +376,8 @@ def validate_formal_binding(plan, refs, *, now=None):
     require(timestamp(now or utc_now()) < timestamp(plan['expires_at']) <= timestamp(approval['valid_until']), 'Execution expired')
     if 'safe_exit' in plan:
         require(plan['safe_exit']==approval.get('safe_exit') and 600<=plan['safe_exit']['publication_seconds']<=900,'Unbound safe-exit policy')
+    for option in ('qwen_inference_reuse','encoder_evaluation_reuse'):
+        require(plan.get(option)==approval.get(option),'Unbound accepted execution option: '+option)
     conditions = plan.get('formal_conditions')
     require(isinstance(conditions, list) and conditions, 'No formal conditions')
     require(len({(x['condition_id'], x['mode'], x.get('split')) for x in conditions}) == len(conditions),
@@ -389,13 +391,21 @@ def validate_formal_binding(plan, refs, *, now=None):
     return plan
 
 
+PREPARED_CONDITION_METADATA = {'bundle', 'splits', 'training_split', 'evaluation_splits', 'gold_input',
+                               'few_shot_examples', 'materialized_shared_database'}
+
+
+def canonical_condition(condition):
+    """Remove only non-scientific prepared-bundle metadata from paired receipts."""
+    return {k:v for k,v in condition.items() if k not in PREPARED_CONDITION_METADATA}
+
+
 def execution_inputs(spec, refs):
     """Resolve exact condition/config/asset inputs before any model can load."""
     manifest = read_bound(spec['condition_ref']); config = read_bound(spec['config_ref'])
     canonical = next((x for x in refs['matrix'] if x['condition_id'] == spec['condition_id']), None)
     require(canonical is not None, 'Condition outside formal matrix')
-    extras = {'bundle', 'splits', 'training_split', 'evaluation_splits', 'gold_input',
-              'few_shot_examples', 'materialized_shared_database'}
+    extras = PREPARED_CONDITION_METADATA
     require(isinstance(manifest, dict) and set(canonical) <= set(manifest) <= set(canonical) | extras
             and all(manifest.get(k) == v for k, v in canonical.items()), 'Condition differs from canonical matrix')
     if 'bundle' in manifest:

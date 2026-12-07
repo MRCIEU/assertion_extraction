@@ -40,16 +40,70 @@ def validate_attempt_limit_extension(parent, current):
             'Only one explicitly approved additional attempt per workload')
 
 
+def validate_explicit_renewal(grant, project):
+    """An explicit purpose renewal changes time, never historic purpose capacity."""
+    from schema_study.execution.work_package_authority import bound_document
+    renewal=bound_document(grant['expiry_renewal'])
+    origin=grant;seen=set()
+    for _ in range(16):
+        marker=digest(origin['parent_authority']);require(marker not in seen,'Cyclic renewal ancestry');seen.add(marker)
+        parent=bound_document(origin['parent_authority'])
+        if parent.get('expiry_renewal')!=grant['expiry_renewal']:break
+        require(parent['valid_until']==grant['valid_until'],'Inherited renewal expiry changed')
+        origin=parent
+    else:require(False,'Renewal ancestry too deep')
+    require(renewal.get('approved') is True and renewal.get('institutional_permission') is True,
+            'Explicit formal resource-owner permission required')
+    require(renewal.get('parent_authority')==origin['parent_authority']
+            and renewal.get('project_sha256')==digest(project), 'Renewal parent/project differs')
+    require(renewal.get('previous_valid_until')==parent['valid_until']
+            and renewal.get('valid_until')==grant['valid_until'], 'Renewal expiry differs')
+    require(timestamp(parent['valid_until'])<timestamp(grant['valid_until'])<=timestamp(project['valid_until']),
+            'Invalid explicit purpose renewal')
+    require(renewal.get('project_ceiling')==project['total_gpu_seconds']==720000
+            and renewal.get('max_concurrency')==project['max_concurrency']==6, 'Renewal project bounds differ')
+    require(renewal.get('budget_class')=='formal_native' and renewal.get('bucket_ceilings')==parent['bucket_ceilings']==grant['bucket_ceilings']==CEILINGS,
+            'Renewal cannot transfer purpose capacity')
+    require(renewal.get('maximum_requested_gpu_seconds')==273600
+            and renewal.get('maximum_single_allocation_seconds')==28800
+            and renewal.get('maximum_first_wave_allocations')==5
+            and isinstance(renewal.get('round_id'),str) and renewal['round_id'], 'Exact bounded continuation scope required')
+    require(operating_limits(grant)['maximum_single_allocation_seconds']==28800
+            and operating_limits(grant)['maximum_outstanding_gpu_seconds']<=172800,
+            'Renewed round uses bounded eight-hour allocations')
+    return renewal
+
+
+def validate_round_requested(data, approval, proposal, grant):
+    """Settling cheaply does not restore this round's submitted-duration allowance."""
+    if not grant.get('expiry_renewal'):return
+    from schema_study.execution.work_package_authority import bound_document
+    renewal=bound_document(grant['expiry_renewal'])
+    require(approval['budget_class']=='formal_native','Renewal does not cover validation or semantic purposes')
+    requested=0
+    for key,entry in data['entries'].items():
+        other=data['phases'][data['entry_phases'][key]]['approval'].get('delegated_work_package')
+        if not other:continue
+        prior=bound_document(other)
+        if prior.get('expiry_renewal')!=grant['expiry_renewal']:continue
+        # A reservation released before submission was never requested from Slurm.
+        if entry['state']=='released' and not entry.get('job_id'):continue
+        requested+=entry['proposal']['walltime_seconds']*entry['proposal'].get('gpus',1)
+    require(requested+proposal['walltime_seconds']*proposal.get('gpus',1)<=renewal['maximum_requested_gpu_seconds'],
+            'Cumulative requested duration for this round exceeded')
+
+
 def validate_authority(data,approval,grant,*,now):
     from schema_study.execution.work_package_authority import bound_document
     project=effective_project(data)
     require(grant.get('state')=='approved' and grant.get('work_package_id')=='native-schema-study-20261204','Native authority absent')
     require(grant['ledger_path']==approval['ledger_path'] and grant['project_id']==approval['project_id'],'Native project differs')
     require(grant['project_ceiling']==662472 and project['total_gpu_seconds']>=grant['project_ceiling'] and project['max_concurrency']==grant['max_concurrency']==6,'Native project bounds differ')
+    renewal=validate_explicit_renewal(grant,project) if grant.get('expiry_renewal') else None
     if project['total_gpu_seconds']!=grant['project_ceiling']:
         records=data.get('project_amendments',[])
         require(any(x['project']['total_gpu_seconds']==grant['project_ceiling'] for x in records),'Original native envelope absent')
-        require(all(x['amendment'].get('additive_budget_only') is True for x in records if x['project']['total_gpu_seconds']>grant['project_ceiling']),'Native budget cannot inherit an unrelated resource expansion')
+        require(renewal is not None or all(x['amendment'].get('additive_budget_only') is True for x in records if x['project']['total_gpu_seconds']>grant['project_ceiling']),'Native budget cannot inherit an unrelated resource expansion')
     require(grant['bucket_ceilings']==CEILINGS,'Native phase ceilings differ')
     limits=operating_limits(grant)
     require(0<limits['maximum_single_allocation_seconds']<=limits['maximum_outstanding_gpu_seconds']<=grant['project_ceiling'],
@@ -69,9 +123,13 @@ def validate_authority(data,approval,grant,*,now):
         if parent_ref is None:break
         require(parent_ref not in ancestry,'Cyclic continuation authority')
         parent=bound_document(parent_ref)
-        for k in ('work_package_id','project_id','ledger_path','project_ceiling','max_concurrency','bucket_ceilings','resource_envelope','valid_until'):
+        for k in ('work_package_id','project_id','ledger_path','project_ceiling','max_concurrency','bucket_ceilings','resource_envelope'):
             require(current[k]==parent[k],'Continuation cannot expand or transfer authority')
-        if operating_limits(current)!=operating_limits(parent):require_recorded_limit_amendment(data,current)
+        if current['valid_until']!=parent['valid_until']:
+            validate_explicit_renewal(current,project)
+        if operating_limits(current)!=operating_limits(parent):
+            if current.get('expiry_renewal'):validate_explicit_renewal(current,project)
+            else:require_recorded_limit_amendment(data,current)
         validate_attempt_limit_extension(parent,current)
         for k in ('frozen_units','unit_buckets'):
             require(all(current[k].get(x)==v for x,v in parent[k].items()),'Historical execution authority changed')
@@ -84,6 +142,7 @@ def validate_authority(data,approval,grant,*,now):
 
 
 def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
+    validate_round_requested(data,approval,proposal,grant)
     require(digest(profile) in grant['permitted_profile_sha256'],'Native profile differs')
     bucket=approval['budget_class'];require(bucket in CEILINGS,'Unknown native resource purpose')
     require(proposal['walltime_seconds']<=grant.get('maximum_single_allocation_seconds',28800)

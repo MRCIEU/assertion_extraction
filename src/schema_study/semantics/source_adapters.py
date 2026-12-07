@@ -28,10 +28,14 @@ def mask_explicit_mentions(text,mentions):
     parts.append(text[last:]);return {'status':'available','masked_text':''.join(parts),'semantic_validity':'unvalidated'}
 
 def certainty_link(finding,lookup):
-    if len(finding['sentence_ids'])!=1:return {'status':'unavailable','reason':'finding_not_single_sentence','score':None}
+    identity={'source_hash':finding.get('source_hash'),'sentence_ids':finding['sentence_ids']}
+    if len(finding['sentence_ids'])!=1:return {**identity,'status':'unavailable','reason':'finding_not_single_sentence','multi_sentence':len(finding['sentence_ids'])>1,'score':None}
     key=(finding['source_hash'],finding['sentence_ids'][0]);r=lookup.get(key)
-    if r is None or r['quotation']!=finding['quotations'][0]:return {'status':'unavailable','reason':'exact_sentence_identity_missing','score':None}
-    return {'status':'available','score':r['score'],'truncated':r['truncated'],'scope':'sentence_linguistic_certainty_not_truth'}
+    if r is None or r['quotation']!=finding['quotations'][0]:return {**identity,'status':'unavailable','reason':'exact_sentence_identity_missing','score':None}
+    if r.get('status','available')!='available' or r.get('score') is None:
+        return {**identity,'status':'unavailable','reason':'certainty_inventory_unavailable','score':None,'truncated':r.get('truncated')}
+    return {**identity,'status':'available','score':r['score'],'truncated':r['truncated'],'multi_sentence':False,'scope':'sentence_linguistic_certainty_not_truth'}
+
 
 def nli_pair(premise,hypothesis,direction,source_id,proposition_id):
     if direction not in {'support_forward','completeness_reverse'}:raise ValueError('Direction required')
