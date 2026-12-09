@@ -552,6 +552,31 @@ class FormalRuntimeGate:
                 'condition_id': cid, 'job_id': self.job_id}
 
 
+def validate_allocation_with_evidence(plan, job, diagnostics, environment, manifest_sha256, approved_root):
+    """Persist the allowlisted probe before any CUDA/device rejection; never relax it."""
+    from schema_study.execution.bp1_execution import allocation_check
+    output = Path(plan['output_dir']).resolve()
+    root = Path(approved_root).resolve()
+    require(root in output.parents, 'Diagnostic output outside approved root')
+    evidence_dir = output.with_name(output.name + '.preflight')
+    require(not evidence_dir.exists() and not evidence_dir.is_symlink(), 'Existing allocation evidence')
+    evidence_dir.mkdir(parents=True, exist_ok=False)
+    record = {'job': job, 'diagnostics': diagnostics, 'manifest_sha256': manifest_sha256,
+              'hardware_acceptance': 'pending', 'model_loaded': False}
+    destination = evidence_dir / 'allocation.PRIVATE.json'
+    atomic_json(destination, record)
+    try:
+        require(diagnostics.get('cuda_init', {}).get('success') is True, 'CUDA runtime unavailable')
+        allocation_check(plan, job, environment, diagnostics['devices'])
+    except Exception as error:
+        record.update(hardware_acceptance='rejected', error_type=type(error).__name__, error=str(error))
+        atomic_json(destination, record)
+        raise
+    record['hardware_acceptance'] = 'accepted'
+    atomic_json(destination, record)
+    return destination
+
+
 @contextmanager
 def formal_runtime_context(manifest_path):
     """The only real gate constructor. No reservation/submission/retry occurs here.
@@ -605,8 +630,8 @@ def formal_runtime_context(manifest_path):
         core = verify_runtime(refs['environment'])
         from schema_study.execution.cuda_probe import probe
         diagnostics = probe(tensor_test=False)
-        require(diagnostics.get('cuda_init', {}).get('success') is True, 'CUDA runtime unavailable')
-        allocation_check(plan, job, dict(os.environ), diagnostics['devices']); verify_large_binaries(core)
+        validate_allocation_with_evidence(plan, job, diagnostics, dict(os.environ), file_hash(path), refs['approval']['output_root'])
+        verify_large_binaries(core)
         database = refs['dataset']['database']
         require(Path(database['path']).is_absolute() and file_hash(database['path']) == database['sha256'],
                 'Canonical dataset database changed')
