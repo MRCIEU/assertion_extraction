@@ -1,5 +1,5 @@
 """The approved native-schema package within ResourceLedger v2.1, not a new ledger."""
-from schema_study.execution.resource_contract import digest, require, timestamp
+from schema_study.execution.resource_contract import digest, require, timestamp, utc_now
 from schema_study.execution.resource_project_amendment import effective_project
 from schema_study.execution.resource_phases import frozen_retry_key
 
@@ -74,15 +74,53 @@ def validate_explicit_renewal(grant, project):
     return renewal
 
 
-def validate_round_requested(data, approval, proposal, grant):
+def validate_source_renewal(data, approval, grant, *, now):
+    """A separately renewed source purpose never inherits formal-purpose permission."""
+    from schema_study.execution.work_package_authority import bound_document
+    require(grant.get('source_validation_renewal') is not None, 'Separate source-purpose renewal required')
+    proof = bound_document(grant['source_validation_renewal'])
+    project = effective_project(data)
+    require(proof.get('approved') is True and proof.get('institutional_permission') is True,
+            'Explicit source-validation resource permission required')
+    require(proof.get('budget_class') == approval['budget_class'] == 'semantic_validation'
+            and proof.get('project_sha256') == digest(project), 'Source renewal purpose/project differs')
+    require(proof.get('bucket_ceilings') == grant['bucket_ceilings'] == CEILINGS,
+            'Source renewal cannot transfer capacity')
+    require(proof.get('maximum_total_gpu_seconds') == 1200 and proof.get('maximum_concurrency') == 6,
+            'Source renewal envelope differs')
+    require(timestamp(proof['valid_from']) <= timestamp(now) < timestamp(proof['valid_until'])
+            and timestamp(approval['valid_until']) <= timestamp(proof['valid_until']) <= timestamp(project['valid_until']),
+            'Source-purpose renewal expired')
+    require(approval.get('delegated_workload') in proof.get('unit_ids', []),
+            'Workload outside four-request source renewal')
+    return proof
+
+
+def validate_round_requested(data, approval, proposal, grant, *, now=None):
     """Settling cheaply does not restore this round's submitted-duration allowance."""
+    if approval.get('budget_class') == 'semantic_validation' and grant.get('expiry_renewal'):
+        from schema_study.execution.work_package_authority import bound_document
+        proof = validate_source_renewal(data, approval, grant, now=now or utc_now())
+        consumed = 0
+        for key, entry in data['entries'].items():
+            phase = data['phases'][data['entry_phases'][key]]['approval']
+            other = phase.get('delegated_work_package')
+            if not other or bound_document(other).get('source_validation_renewal') != grant['source_validation_renewal']:
+                continue
+            if entry['state'] == 'settled': consumed += entry['actual_gpu_seconds']
+            elif entry['state'] != 'released': consumed += entry['reserved_gpu_seconds']
+        require(consumed + proposal['walltime_seconds'] * proposal.get('gpus', 1) <= proof['maximum_total_gpu_seconds'],
+                'Source renewal cumulative attempt envelope exceeded')
+        return
     if not grant.get('expiry_renewal'):return
     from schema_study.execution.work_package_authority import bound_document
     renewal=bound_document(grant['expiry_renewal'])
     require(approval['budget_class']=='formal_native','Renewal does not cover validation or semantic purposes')
     requested=0
     for key,entry in data['entries'].items():
-        other=data['phases'][data['entry_phases'][key]]['approval'].get('delegated_work_package')
+        phase=data['phases'][data['entry_phases'][key]]['approval']
+        if phase.get('budget_class','formal_native')!='formal_native':continue
+        other=phase.get('delegated_work_package')
         if not other:continue
         prior=bound_document(other)
         if prior.get('expiry_renewal')!=grant['expiry_renewal']:continue
@@ -114,6 +152,8 @@ def validate_authority(data,approval,grant,*,now):
         require_recorded_limit_amendment(data,grant)
     require(timestamp(grant['valid_from'])<=timestamp(now)<timestamp(grant['valid_until'])<=timestamp(project['valid_until']),'Native authority expired')
     require(timestamp(approval['valid_until'])<=timestamp(grant['valid_until']),'Phase expiry exceeds grant')
+    if approval.get('budget_class') == 'semantic_validation' and renewal is not None:
+        validate_source_renewal(data, approval, grant, now=now)
     source=bound_document(grant['confirmation']);require(source['approved'] is True,'Researcher approval absent')
     permission=bound_document(grant['resource_permission']);require(permission['account_eligible'] is True and permission['scheduler_gpu_limit']>=6,'Account capacity not permitted')
     require(grant['resource_envelope'] in project['work_package_resource_envelopes'],'Native envelope not recorded')
@@ -142,7 +182,7 @@ def validate_authority(data,approval,grant,*,now):
 
 
 def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
-    validate_round_requested(data,approval,proposal,grant)
+    validate_round_requested(data,approval,proposal,grant,now=now)
     require(digest(profile) in grant['permitted_profile_sha256'],'Native profile differs')
     bucket=approval['budget_class'];require(bucket in CEILINGS,'Unknown native resource purpose')
     require(proposal['walltime_seconds']<=grant.get('maximum_single_allocation_seconds',28800)
