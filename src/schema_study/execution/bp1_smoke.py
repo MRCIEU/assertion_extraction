@@ -15,7 +15,8 @@ from schema_study.execution.bp1_execution import require
 def timing_identity(row):
     """Source processing has a method identity, not an extraction schema condition."""
     if 'semantic_request' in row:
-        require(row.get('method') in ('localisation','decomposition','indexed_source'), 'Unknown source-processing method')
+        from schema_study.semantics.semantic_runtime import PROTOCOLS
+        require(row.get('method') in PROTOCOLS, 'Unknown source-processing method')
         return {'request_id':row['request_id'],'task_kind':'source_processing','method':row['method']}
     return {'request_id':row['request_id'],'condition':row['condition']}
 

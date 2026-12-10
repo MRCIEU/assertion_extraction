@@ -146,6 +146,22 @@ def _unit(row):
     return (row.get("dataset"), row["document_id"], row.get("candidate_id", example_id(row)), row.get("source_sha256"))
 
 
+def normalise_prediction(row, raw, group, entity_labels, predicate_labels):
+    """Apply the shared input-identity and undirected-endpoint policy."""
+    raw = dict(raw)
+    identity_bad = any(key in raw and key in row and raw[key] != row[key] for key in ("condition_id", "candidate_id", "source_sha256"))
+    if "entity_a_id" in raw or "entity_b_id" in raw:
+        expected = (row.get("entity_a_id"), row.get("entity_b_id"))
+        actual = (raw.get("entity_a_id"), raw.get("entity_b_id"))
+        if actual == expected[::-1] and expected[0] != expected[1] and isinstance(raw.get("prediction"), dict):
+            value = dict(raw["prediction"])
+            value["entity_a_type"], value["entity_b_type"] = value.get("entity_b_type"), value.get("entity_a_type")
+            raw["prediction"] = value
+        elif actual != expected:
+            identity_bad = True
+    return {"status": "identity_mismatch", "prediction": None} if identity_bad else adapt_prediction(raw, group, entity_labels, predicate_labels)
+
+
 def evaluate_condition(gold_rows, prediction_rows, schema, entity_level, predicate_level, *, group="A", common_level=None):
     """Score one condition/split. Unknown/duplicate outputs invalidate acceptance.
 
@@ -196,18 +212,7 @@ def evaluate_condition(gold_rows, prediction_rows, schema, entity_level, predica
         elif len(rows) > 1:
             output = {"status": "duplicate_prediction", "prediction": None}
         else:
-            raw = dict(rows[0])
-            identity_bad = any(key in raw and key in row and raw[key] != row[key] for key in ("condition_id", "candidate_id", "source_sha256"))
-            if "entity_a_id" in raw or "entity_b_id" in raw:
-                expected = (row.get("entity_a_id"), row.get("entity_b_id"))
-                actual = (raw.get("entity_a_id"), raw.get("entity_b_id"))
-                if actual == expected[::-1] and expected[0] != expected[1] and isinstance(raw.get("prediction"), dict):
-                    value = dict(raw["prediction"])
-                    value["entity_a_type"], value["entity_b_type"] = value.get("entity_b_type"), value.get("entity_a_type")
-                    raw["prediction"] = value
-                elif actual != expected:
-                    identity_bad = True
-            output = {"status": "identity_mismatch", "prediction": None} if identity_bad else adapt_prediction(raw, group, entity_labels, predicate_labels)
+            output = normalise_prediction(row, rows[0], group, entity_labels, predicate_labels)
         statuses[output["status"]] += 1
         if output.get("reason"):
             reasons[output["reason"]] += 1
