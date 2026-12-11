@@ -17,6 +17,34 @@ def effective_project(data):
     return project
 
 
+def project_at_authority(data, project_sha256):
+    """Retain a purpose's original limits across an append-only budget increase.
+
+    This never expands the purpose grant. Current project checks still apply;
+    only an unchanged policy with an additive budget/envelope can follow it.
+    """
+    current = effective_project(data)
+    if digest(current) == project_sha256:
+        return current
+    projects = [data['project_approval']] + [r['project'] for r in data.get('project_amendments', [])]
+    matches = [i for i, p in enumerate(projects) if digest(p) == project_sha256]
+    require(len(matches) == 1, 'Purpose project anchor missing or ambiguous')
+    index = matches[0]
+    allowed = {'total_gpu_seconds', 'work_package_resource_envelopes', 'approval_id', 'authority', 'statement'}
+    for i in range(index, len(projects) - 1):
+        before, after = projects[i:i + 2]
+        record = data['project_amendments'][i]
+        require(record['amendment'].get('additive_budget_only') is True,
+                'Purpose cannot inherit an unrelated project amendment')
+        require({k:v for k,v in before.items() if k not in allowed} ==
+                {k:v for k,v in after.items() if k not in allowed}, 'Purpose operating policy changed')
+        require(after['total_gpu_seconds'] >= before['total_gpu_seconds'], 'Purpose project ceiling decreased')
+        old = before.get('work_package_resource_envelopes', [])
+        require(after.get('work_package_resource_envelopes', [])[:len(old)] == old,
+                'Prior purpose envelope removed')
+    return projects[index]
+
+
 def validate_amendment(amendment,project,previous,approval,*,now):
     require(amendment.get('version')=='resource-project-amendment-v1' and amendment.get('state')=='approved'
             and amendment.get('authority') and amendment.get('statement'),'Explicit project amendment approval required')

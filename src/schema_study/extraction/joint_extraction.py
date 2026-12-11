@@ -494,7 +494,7 @@ def _encoder_dev_score(model,tokenizer,rows,configuration,gate,condition,*,obser
     tp=fp=fn=0;model.eval();s=configuration['scientific']
     from schema_study.models.exact_inputs import ExactEncoderInputs,accepted_evaluation_reuse
     inputs=ExactEncoderInputs(tokenizer,max_length=s['window_length'],overlap=s['window_overlap'])
-    reuse=accepted_evaluation_reuse(model,gate,identity([condition,configuration,'fixed-development-state']),condition=condition,configuration=configuration)
+    reuse=accepted_evaluation_reuse(model,gate,identity([condition,configuration,'fixed-development-state']),condition=condition,configuration=configuration,tokenizer=tokenizer)
     evaluation_started=time.monotonic()
     with torch.no_grad():
         for row in rows:
@@ -548,7 +548,7 @@ def _evaluate_unlocked(condition,configuration,paths,examples,output,gate,*,data
     if group=='C':
         from schema_study.models.exact_inputs import ExactEncoderInputs,accepted_evaluation_reuse
         encoder_inputs=ExactEncoderInputs(tokenizer,max_length=s['window_length'],overlap=s['window_overlap'])
-        encoder_reuse=accepted_evaluation_reuse(model,gate,identity([binding,header,str(checkpoint)]),condition=condition,configuration=configuration)
+        encoder_reuse=accepted_evaluation_reuse(model,gate,identity([binding,header,str(checkpoint)]),condition=condition,configuration=configuration,tokenizer=tokenizer)
     if rt.get('prediction_storage') == 'incremental-lossless-v1':
         from schema_study.preservation.prediction_storage import IncrementalPredictionStore
         store=IncrementalPredictionStore(output,identity([binding,str(checkpoint)]))

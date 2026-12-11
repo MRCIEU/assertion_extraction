@@ -40,10 +40,14 @@ class ExactEncoderInputs:
         return result
 
 
-def accepted_evaluation_reuse(model,gate,identity_value,*,condition,configuration):
+def accepted_evaluation_reuse(model,gate,identity_value,*,condition,configuration,tokenizer=None):
     """Default remains the reference path until an explicit paired receipt is bound."""
     spec=getattr(gate,'plan',{}).get('encoder_evaluation_reuse')
     if not spec:return None
+    if spec.get('validation_panel'):
+        if spec.get('acceptance') or tokenizer is None:raise ValueError('Ambiguous paired evaluation binding')
+        from schema_study.models.schema_evaluation_acceptance import paired_reuse
+        return paired_reuse(model,tokenizer,gate,identity_value,condition=condition,configuration=configuration)
     from schema_study.execution.experiment_governance import read_bound
     from schema_study.execution.resource_contract import digest
     evidence=read_bound(spec['acceptance'])

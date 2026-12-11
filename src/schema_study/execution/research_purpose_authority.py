@@ -35,16 +35,25 @@ def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
     units=[u for u in workload['units'] if u['unit_id'] in proposal['unit_ids']]
     require(len(units)==1,'One exact logical workload per allocation')
     u=units[0];uid=u['unit_id'];require(grant['frozen_units'].get(uid)==frozen_retry_key(u) and grant['unit_purposes'].get(uid)==bucket,'Frozen purpose workload changed')
-    used=0;unit_used=0;attempts=0;open_workers=0
+    used=0;unit_used=0;attempts=0;open_workers=0;requested=0;unit_requested=0
     for key,e in data['entries'].items():
         if e['state']=='released':continue
         a=data['phases'][data['entry_phases'][key]]['approval'];other=a.get('delegated_work_package')
         if not other or bound_document(other).get('work_package_id')!=grant['work_package_id']:continue
         cost=e['actual_gpu_seconds'] if e['state']=='settled' else e['reserved_gpu_seconds']
-        if a['budget_class']==bucket:used+=cost
-        if uid in e['proposal']['unit_ids']:unit_used+=cost;attempts+=1
+        request_cost=(e['proposal']['walltime_seconds']*e['proposal'].get('gpus',1)
+                      if grant.get('maximum_requested_gpu_seconds_by_purpose') else 0)
+        if a['budget_class']==bucket:
+            used+=cost;requested+=request_cost
+        if uid in e['proposal']['unit_ids']:
+            unit_used+=cost;attempts+=1;unit_requested+=request_cost
         if e['state']!='settled':open_workers+=1
     require(used+proposal['walltime_seconds']<=grant['purpose_ceilings'][bucket],'Research purpose budget exceeded')
     require(unit_used+proposal['walltime_seconds']<=grant['unit_gpu_ceilings'][uid],'Logical workload resource ceiling exceeded')
+    if grant.get('maximum_requested_gpu_seconds_by_purpose'):
+        require(requested+proposal['walltime_seconds']<=grant['maximum_requested_gpu_seconds_by_purpose'][bucket],
+                'Purpose cumulative requested duration exceeded')
+        require(unit_requested+proposal['walltime_seconds']<=grant['unit_requested_gpu_ceilings'][uid],
+                'Logical workload cumulative requested duration exceeded')
     require(attempts<grant['maximum_attempts'],'Research purpose attempt ceiling exhausted')
     require(open_workers<grant['maximum_workers'],'Research purpose worker ceiling exceeded')

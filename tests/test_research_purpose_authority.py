@@ -26,6 +26,15 @@ class PurposeLimits(unittest.TestCase):
   with patch('schema_study.execution.work_package_authority.bound_document',return_value=self.g):
    with self.assertRaisesRegex(ValueError,'attempt'):self.check()
 
+ def test_requested_duration_is_not_refunded_by_cheap_failure(self):
+  self.g['maximum_requested_gpu_seconds_by_purpose']={'source_processing':1200}
+  self.g['unit_requested_gpu_ceilings']={'synthetic':1200}
+  self.d={'entries':{'old':{'state':'settled','actual_gpu_seconds':1,'proposal':{'unit_ids':['synthetic'],'walltime_seconds':1000,'gpus':1}}},'entry_phases':{'old':'phase'},'phases':{'phase':{'approval':{'delegated_work_package':'grant','budget_class':'source_processing'}}}}
+  with patch('schema_study.execution.work_package_authority.bound_document',return_value=self.g):
+   self.q['walltime_seconds']=200;self.check()
+   self.q['walltime_seconds']=201
+   with self.assertRaisesRegex(ValueError,'requested'):self.check()
+
 class ExplicitWorkerAuthority(unittest.TestCase):
  def test_worker_limit_is_explicit_and_bounded_by_project(self):
   from schema_study.execution.research_purpose_authority import validate_authority

@@ -82,8 +82,12 @@ def validate_source_renewal(data, approval, grant, *, now):
     project = effective_project(data)
     require(proof.get('approved') is True and proof.get('institutional_permission') is True,
             'Explicit source-validation resource permission required')
-    require(proof.get('budget_class') == approval['budget_class'] == 'semantic_validation'
-            and proof.get('project_sha256') == digest(project), 'Source renewal purpose/project differs')
+    from schema_study.execution.resource_project_amendment import project_at_authority
+    # Live project validity is checked below; the fixed source budget stays 1200.
+    if proof.get('project_sha256') != digest(project):
+        project_at_authority(data, proof.get('project_sha256'))
+    require(proof.get('budget_class') == approval['budget_class'] == 'semantic_validation',
+            'Source renewal purpose differs')
     require(proof.get('bucket_ceilings') == grant['bucket_ceilings'] == CEILINGS,
             'Source renewal cannot transfer capacity')
     require(proof.get('maximum_total_gpu_seconds') == 1200 and proof.get('maximum_concurrency') == 6,
@@ -137,7 +141,10 @@ def validate_authority(data,approval,grant,*,now):
     require(grant.get('state')=='approved' and grant.get('work_package_id')=='native-schema-study-20261204','Native authority absent')
     require(grant['ledger_path']==approval['ledger_path'] and grant['project_id']==approval['project_id'],'Native project differs')
     require(grant['project_ceiling']==662472 and project['total_gpu_seconds']>=grant['project_ceiling'] and project['max_concurrency']==grant['max_concurrency']==6,'Native project bounds differ')
-    renewal=validate_explicit_renewal(grant,project) if grant.get('expiry_renewal') else None
+    from schema_study.execution.resource_project_amendment import project_at_authority
+    renewal_project = (project_at_authority(data, bound_document(grant['expiry_renewal'])['project_sha256'])
+                       if grant.get('expiry_renewal') else project)
+    renewal=validate_explicit_renewal(grant,renewal_project) if grant.get('expiry_renewal') else None
     if project['total_gpu_seconds']!=grant['project_ceiling']:
         records=data.get('project_amendments',[])
         require(any(x['project']['total_gpu_seconds']==grant['project_ceiling'] for x in records),'Original native envelope absent')
@@ -166,9 +173,9 @@ def validate_authority(data,approval,grant,*,now):
         for k in ('work_package_id','project_id','ledger_path','project_ceiling','max_concurrency','bucket_ceilings','resource_envelope'):
             require(current[k]==parent[k],'Continuation cannot expand or transfer authority')
         if current['valid_until']!=parent['valid_until']:
-            validate_explicit_renewal(current,project)
+            validate_explicit_renewal(current,renewal_project)
         if operating_limits(current)!=operating_limits(parent):
-            if current.get('expiry_renewal'):validate_explicit_renewal(current,project)
+            if current.get('expiry_renewal'):validate_explicit_renewal(current,renewal_project)
             else:require_recorded_limit_amendment(data,current)
         validate_attempt_limit_extension(parent,current)
         for k in ('frozen_units','unit_buckets'):
