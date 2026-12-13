@@ -114,9 +114,12 @@ def process(q,raw,complete=True,*,legacy=False,certainty=None):
                     for span in spans:
                         sid=span['sentence_id']
                         source.append(exact_quotation(sentences[sid],span.get('quotation')))
-            source_ok=all(s['status']=='available' for s in source)
+            source_ok=bool(source) and all(s['status']=='available' for s in source)
             resolution=resolve_mentions(atom,refs,original['content']['entities'])
-            atom.update(source_resolution=source,entity_resolution=resolution,masked=resolution['masked'],
+            atom.update(source_resolution=source,entity_resolution=resolution,
+                        source_spans=[{k:s[k] for k in ('sentence_id','start','end','quotation')} for s in source if s['status']=='available'],
+                        entity_mentions=resolution['verified_mentions'],
+                        masked=resolution['masked'] if source_ok else {'status':'unavailable','reason':'unresolved_source_correspondence','masked_text':None},
                         source_available=source_ok,semantic_correctness_verified=False)
             if not source_ok or resolution['masked']['status']!='available':missing+=1
     return {**parsed,**provenance,'status':parsed['status'] if not missing else 'structurally_recovered_with_unavailable',

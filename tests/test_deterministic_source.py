@@ -48,4 +48,4 @@ class DeterministicSource(unittest.TestCase):
   raw=json.dumps(old.v);r=process(old.q,raw,legacy=True);self.assertEqual(r['status'],'located');self.assertTrue(r['raw_response_unchanged']);self.assertEqual(r['raw_response_sha256'],stable_hash(raw));self.assertEqual(a['entity_mentions'][0]['start'],999)
  def test_legacy_missing_quotation_not_replaced_by_sentence(self):
   old=ExplicitSourceTests();old.setUp();old.v=copy.deepcopy(old.v);old.v['findings'][0]['atoms'][0]['source_spans'][0]['quotation']='invented'
-  r=process(old.q,json.dumps(old.v),legacy=True);self.assertFalse(r['findings'][0]['atoms'][0]['source_available'])
+  r=process(old.q,json.dumps(old.v),legacy=True);a=r['findings'][0]['atoms'][0];self.assertFalse(a['source_available']);self.assertEqual(a['source_spans'],[]);self.assertEqual(a['masked']['status'],'unavailable')
