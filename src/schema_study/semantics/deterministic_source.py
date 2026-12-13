@@ -85,7 +85,21 @@ def process(q,raw,complete=True,*,legacy=False,certainty=None):
     if not complete:return {**provenance,'status':'incomplete_output','complete':False,'findings':[]}
     try:value=strict_semantic_json(raw)
     except (ValueError,TypeError):return {**provenance,'status':'malformed_output','complete':False,'findings':[]}
-    base=copy.deepcopy(value);extras=[]
+    base=copy.deepcopy(value);extras=[];rejected=[]
+    if legacy:
+        kept=[]
+        for fi,f in enumerate(base['findings']):
+            atoms=[]
+            for ai,a in enumerate(f['atoms']):
+                if not set(a['sentence_ids']) <= set(f['sentence_ids']):
+                    rejected.append({'finding_ordinal':fi,'atom_ordinal':ai,'original_atom':copy.deepcopy(a),
+                                     'status':'unavailable','reason':'atom_source_outside_selected_finding'})
+                else:atoms.append(a)
+            f['atoms']=atoms
+            if atoms:kept.append(f)
+        base['findings']=kept
+        if rejected and not kept:
+            base.update(status='unavailable',complete=False,reason='No atom has source references within its selected finding')
     for f in base['findings']:
         for atom in f['atoms']:
             if legacy:
@@ -122,6 +136,6 @@ def process(q,raw,complete=True,*,legacy=False,certainty=None):
                         masked=resolution['masked'] if source_ok else {'status':'unavailable','reason':'unresolved_source_correspondence','masked_text':None},
                         source_available=source_ok,semantic_correctness_verified=False)
             if not source_ok or resolution['masked']['status']!='available':missing+=1
-    return {**parsed,**provenance,'status':parsed['status'] if not missing else 'structurally_recovered_with_unavailable',
-            'source_selection_status':parsed['status'],'unavailable_atoms':missing,'generated_atoms':cursor,
+    return {**parsed,**provenance,'status':parsed['status'] if not (missing or rejected) else 'structurally_recovered_with_unavailable',
+            'source_selection_status':parsed['status'],'unavailable_atoms':missing+len(rejected),'generated_atoms':cursor+len(rejected),'unavailable_original_atoms':rejected,
             'complete':parsed['complete'],'structural_processing_complete':True}

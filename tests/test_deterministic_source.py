@@ -49,3 +49,11 @@ class DeterministicSource(unittest.TestCase):
  def test_legacy_missing_quotation_not_replaced_by_sentence(self):
   old=ExplicitSourceTests();old.setUp();old.v=copy.deepcopy(old.v);old.v['findings'][0]['atoms'][0]['source_spans'][0]['quotation']='invented'
   r=process(old.q,json.dumps(old.v),legacy=True);a=r['findings'][0]['atoms'][0];self.assertFalse(a['source_available']);self.assertEqual(a['source_spans'],[]);self.assertEqual(a['masked']['status'],'unavailable')
+
+ def test_legacy_outside_finding_atom_preserved_unavailable(self):
+  old=ExplicitSourceTests();old.setUp();old.v=copy.deepcopy(old.v)
+  a=copy.deepcopy(old.v['findings'][0]['atoms'][0]);a['sentence_ids']=[999];old.v['findings'][0]['atoms'].append(a)
+  r=process(old.q,json.dumps(old.v),legacy=True)
+  self.assertEqual(len(r['findings'][0]['atoms']),1);self.assertEqual(r['generated_atoms'],2)
+  self.assertEqual(r['unavailable_original_atoms'][0]['original_atom'],a)
+  self.assertEqual(r['status'],'structurally_recovered_with_unavailable')
