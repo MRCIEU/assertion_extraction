@@ -401,6 +401,7 @@ class ResourceLedger:
         require(not keys.intersection(self._accepted_work(data)), 'Accepted scientific outputs must be reused, not rerun')
         collisions=[]
         encoder_recovery=self.approval.get('encoder_recovery')
+        planned_predecessors=[]
         for key,entry in data['entries'].items():
             if entry['state']=='released':continue
             _,workload=self._entry_context(data,key)
@@ -417,11 +418,18 @@ class ResourceLedger:
                 validate_encoder_recovery(encoder_recovery,data=data,approval=self.approval,workload=self.workload,proposal=proposal)
                 collisions.append(key)
                 continue
+            if keys.intersection(old) and proposal.get('planned_continuation'):
+                from schema_study.execution.planned_continuation import validate
+                validate(data,self.approval,proposal,key)
+                planned_predecessors.append(key)
+                continue
             if keys.intersection(old) or explicit_rebinding:
                 require(entry['state']=='settled' and entry.get('accounting',{}).get('state') in
                         {'FAILED','CANCELLED','TIMEOUT','NODE_FAIL','OUT_OF_MEMORY','PREEMPTED','BOOT_FAIL','DEADLINE'},
                         'Existing work is open, successful, or lacks failed-attempt accounting')
                 collisions.append(key)
+        if proposal.get('planned_continuation'):
+            require(len(planned_predecessors)==1, 'Exactly one accepted predecessor required')
         require(set(attempt['retry_of'])==set(collisions), 'Retry approval must bind all and only prior failed attempts')
 
     def summary(self):
@@ -570,6 +578,10 @@ class ResourceLedger:
             require(entry is not None and entry["state"] == "reserved", "Manifest must bind before submission")
             p = entry["proposal"]
             require(manifest.get("contract") == "bp1-execution/v1", "Unknown Stage 4C contract")
+            if p.get('planned_continuation'):
+                require(manifest.get('planned_continuation')==p['planned_continuation'] and
+                        manifest.get('formal_conditions')==self.approval['formal_conditions'],
+                        'Continuation submission binding differs')
             require(manifest.get("execution_id") == execution_id and manifest.get("reservation_id") == entry["token"], "C reservation identity mismatch")
             require(manifest.get("repository_commit") == p["identity"]["repository_commit"], "C commit mismatch")
             require(manifest.get("resource_identity") == p["identity"], "C full runtime identity missing or different")

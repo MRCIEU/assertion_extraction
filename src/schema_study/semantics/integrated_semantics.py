@@ -131,3 +131,19 @@ def prepare_indexed_source_measurement(request,raw,*,complete=True,certainty_loo
                 'semantic_correctness_verified':False,'human_review_completed':False})
     return {'source':parsed,'measurement_rows':rows,'structural_validation_only':True,
             'complete_source_population':False,'observed_positive_union_constructed':False}
+
+
+def prepare_deterministic_source_measurement(request, raw, *, complete=True, legacy=False, certainty_lookup=None):
+    """Resolve saved source outputs without modifying generation or extraction evidence."""
+    from schema_study.semantics.deterministic_source import process
+    parsed=process(request,raw,complete,legacy=legacy,certainty=certainty_lookup)
+    rows=[]
+    for finding in parsed['findings']:
+        for atom in finding['atoms']:
+            rows.append({'finding_id':finding['finding_id'],'atom':atom,'masked':atom['masked'],
+                         'certainty':finding['certainty'],'source_available':atom['source_available'],
+                         'support':{'status':'unavailable','value':None,'reason':'not_measured'},
+                         'completeness':{'status':'unavailable','value':None,'reason':'not_measured'},
+                         'human_review_completed':False,'semantic_correctness_verified':False})
+    return {'source':parsed,'measurement_rows':rows,'structural_validation_only':True,
+            'complete_source_population':False,'observed_positive_union_constructed':False}

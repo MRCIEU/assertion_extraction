@@ -4,6 +4,26 @@ from schema_study.execution.resource_phases import frozen_retry_key
 from schema_study.execution.resource_project_amendment import effective_project
 
 
+def authority_root(reference):
+    """Expiry-only renewal cannot reset the package's budgets or workload identity."""
+    from schema_study.execution.work_package_authority import bound_document
+    seen=set();current=reference
+    for _ in range(8):
+        key=digest(current);require(key not in seen,'Cyclic purpose renewal');seen.add(key)
+        grant=bound_document(current);parent=grant.get('parent_authority')
+        if parent is None:return current
+        old=bound_document(parent);proof=bound_document(grant.get('renewal'))
+        ignored={'parent_authority','renewal','valid_until'}
+        require({k:v for k,v in grant.items() if k not in ignored}=={k:v for k,v in old.items() if k not in ignored},
+                'Purpose renewal changed scientific or resource scope')
+        require(proof.get('approved') is True and proof.get('institutional_permission') is True and
+                proof.get('parent_authority')==parent and proof.get('work_package_id')==grant['work_package_id'] and
+                proof.get('previous_valid_until')==old['valid_until'] and proof.get('valid_until')==grant['valid_until'] and
+                timestamp(old['valid_until'])<timestamp(grant['valid_until']), 'Exact purpose renewal permission absent')
+        current=parent
+    require(False,'Purpose renewal ancestry too deep')
+
+
 def validate_authority(data,approval,grant,*,now):
     from schema_study.execution.work_package_authority import bound_document
     p=effective_project(data)
@@ -20,10 +40,14 @@ def validate_authority(data,approval,grant,*,now):
     require(grant['maximum_attempts']==envelope['maximum_attempts_per_logical_allocation'] and grant['maximum_attempts'] in (1,2),'Attempt ceiling differs')
     require(approval['valid_until']==grant['valid_until'],'Derived phase lifetime differs')
     bound_document(grant['frozen_sample']);bound_document(grant['source_specification'])
+    root=authority_root(approval['delegated_work_package']) if approval.get('delegated_work_package') else None
+    if grant.get('renewal'):
+        proof=bound_document(grant['renewal'])
+        require(proof.get('project_sha256')==digest(p),'Purpose renewal belongs to another project grant')
     for phase in data['phases'].values():
         other=phase['approval'].get('delegated_work_package')
         if other and bound_document(other).get('work_package_id')==grant['work_package_id']:
-            require(other==approval['delegated_work_package'],'Cannot reset purpose authority')
+            require(authority_root(other)==root,'Cannot reset purpose authority')
     return grant
 
 
