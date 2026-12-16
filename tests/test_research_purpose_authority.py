@@ -9,6 +9,23 @@ class PurposeLimits(unittest.TestCase):
   self.g={'work_package_id':'fixed-study','permitted_profile_sha256':[digest({})],'purpose_ceilings':{'source_processing':18000},'unit_gpu_ceilings':{'synthetic':1200},'frozen_units':{'synthetic':frozen_retry_key(self.u)},'unit_purposes':{'synthetic':'source_processing'},'valid_until':'2026-12-07T12:00:00+00:00','maximum_attempts':2,'maximum_workers':2}
   self.q={'unit_ids':['synthetic'],'walltime_seconds':1200};self.d={'entries':{},'phases':{},'entry_phases':{}}
  def check(self):return validate_attempt(self.d,{'budget_class':'source_processing'},{},{'units':[self.u]},self.q,self.g,now='2026-12-05T22:00:00+00:00')
+ def test_planned_duration_cannot_be_used_for_retry(self):
+  self.u.update(kind='training',training_steps=10)
+  limits={'synthetic':[600,600]}
+  self.g.update(maximum_attempts=1,planned_training_seconds=limits,resource_envelope='envelope',
+                frozen_units={'synthetic':frozen_retry_key(self.u)})
+  self.q.update(retry_of=[],walltime_seconds=600)
+  docs={'envelope':dict(planned_training_seconds=limits),'grant':self.g}
+  with patch('schema_study.execution.work_package_authority.bound_document',side_effect=docs.__getitem__):
+   self.check()
+   self.d={'entries':{'old':{'state':'settled','actual_gpu_seconds':100,'proposal':{'unit_ids':['synthetic']}}},'entry_phases':{'old':'phase'},'phases':{'phase':{'approval':{'delegated_work_package':'grant','budget_class':'source_processing'}}}}
+   with self.assertRaises(ValueError):self.check()
+   self.q['planned_continuation']='bound'
+   self.check()
+   self.q['retry_of']=['old']
+   with self.assertRaises(ValueError):self.check()
+   self.q.update(retry_of=[],walltime_seconds=601)
+   with self.assertRaises(ValueError):self.check()
  def test_exact_bound_and_frozen_population(self):
   self.check();self.q['walltime_seconds']=1201
   with self.assertRaises(ValueError):self.check()

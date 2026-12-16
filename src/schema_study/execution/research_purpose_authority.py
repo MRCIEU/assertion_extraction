@@ -38,7 +38,15 @@ def validate_existing_purpose_suballocation(data, grant, *, proposed_seconds=0):
         ref=a.get('delegated_work_package');other=bound_document(ref) if ref else {}
         own=other.get('work_package_id')==grant['work_package_id']
         cost=e['actual_gpu_seconds'] if e['state']=='settled' else e['reserved_gpu_seconds']
-        if a.get('budget_class')==bucket and (own or other.get('work_package_id')==parent['work_package_id']):total+=cost
+        sibling_ref = other.get('existing_purpose_suballocation')
+        sibling = bound_document(sibling_ref) if sibling_ref else {}
+        same_parent = (sibling.get('parent_work_package_id') == parent['work_package_id']
+                       and sibling.get('budget_class') == bucket)
+        if a.get('budget_class')==bucket and (own or same_parent or other.get('work_package_id')==parent['work_package_id']):
+            total+=cost
+        if same_parent:
+            sibling_parent = bound_document(sibling['parent_authority'])
+            own = own or sibling_parent['source_validation_renewal'] == parent['source_validation_renewal']
         family=(other.get('source_validation_renewal')==parent['source_validation_renewal']
                 and other.get('work_package_id')==parent['work_package_id'])
         if own or family:shared+=cost
@@ -128,5 +136,16 @@ def validate_attempt(data,approval,profile,workload,proposal,grant,*,now):
                 'Purpose cumulative requested duration exceeded')
         require(unit_requested+proposal['walltime_seconds']<=grant['unit_requested_gpu_ceilings'][uid],
                 'Logical workload cumulative requested duration exceeded')
-    require(attempts<grant['maximum_attempts'],'Research purpose attempt ceiling exhausted')
+    segment_limits = grant.get('planned_training_seconds', {})
+    if uid in segment_limits:
+        limits = segment_limits[uid]
+        envelope = bound_document(grant['resource_envelope'])
+        require(grant['maximum_attempts']==1 and envelope.get('planned_training_seconds')==segment_limits
+                and not grant.get('existing_purpose_suballocation') and u['training_steps']>0
+                and len(limits)>attempts and all(type(x) is int and x>0 for x in limits)
+                and proposal['walltime_seconds']==limits[attempts] and proposal['retry_of']==[]
+                and bool(proposal.get('planned_continuation')) == (attempts>0),
+                'Unapproved training segment or repeated attempt')
+    else:
+        require(attempts<grant['maximum_attempts'],'Research purpose attempt ceiling exhausted')
     require(open_workers<grant['maximum_workers'],'Research purpose worker ceiling exceeded')

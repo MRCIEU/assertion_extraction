@@ -67,3 +67,39 @@ def validate(data, approval, proposal, predecessor):
         if ref:
             require(read_bound(ref)['predecessor_execution_id']!=predecessor,'Duplicate continuation of the same accepted boundary')
     return proof
+
+
+def validate_chain(data, approval, proposal, collisions):
+    """Require one unforked history, including *every* prior scientific collision.
+
+    The tip is checked against the live checkpoint. Earlier immutable receipts
+    remain required after their weights have been retired under retention policy.
+    """
+    pending = set(collisions)
+    tip = read_bound(proposal['planned_continuation'])['predecessor_execution_id']
+    require(tip in pending, 'Missing accepted predecessor')
+    proof = validate(data, approval, proposal, tip)
+    while True:
+        require(tip in pending, 'Unknown or repeated predecessor')
+        pending.remove(tip)
+        entry = data['entries'][tip]
+        require(entry['state'] == 'settled' and entry['accounting']['state'] == 'COMPLETED',
+                'Unsettled historical boundary')
+        manifest = read_bound(proof['predecessor_manifest'])
+        require(entry['execution_manifest_sha256'] == proof['predecessor_manifest']['sha256']
+                and manifest['execution_id'] == tip, 'Historical binding changed')
+        ref = entry['proposal'].get('planned_continuation')
+        require(ref == manifest.get('planned_continuation'), 'Historical proof mismatch')
+        if not ref:
+            break
+        phase = data['phases'][data['entry_phases'][tip]]['approval']
+        require(ref == phase.get('planned_continuation'), 'Historical approval mismatch')
+        earlier = read_bound(ref)
+        prior = read_bound(earlier['partial_receipt'])
+        require(earlier['version'] == 'accepted-partial-training-continuation/1'
+                and 0 < prior['completed_steps'] == earlier['completed_steps'] < proof['completed_steps']
+                and earlier['original_total_presentations'] == proof['original_total_presentations']
+                and earlier['checkpoint_inventory'] == manifest['formal_conditions'][0]['resume_checkpoint_ref'],
+                'Broken prior training boundary')
+        tip, proof = earlier['predecessor_execution_id'], earlier
+    require(not pending, 'Extraneous or forked training history')

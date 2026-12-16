@@ -419,8 +419,6 @@ class ResourceLedger:
                 collisions.append(key)
                 continue
             if keys.intersection(old) and proposal.get('planned_continuation'):
-                from schema_study.execution.planned_continuation import validate
-                validate(data,self.approval,proposal,key)
                 planned_predecessors.append(key)
                 continue
             if keys.intersection(old) or explicit_rebinding:
@@ -429,7 +427,8 @@ class ResourceLedger:
                         'Existing work is open, successful, or lacks failed-attempt accounting')
                 collisions.append(key)
         if proposal.get('planned_continuation'):
-            require(len(planned_predecessors)==1, 'Exactly one accepted predecessor required')
+            from schema_study.execution.planned_continuation import validate_chain
+            validate_chain(data, self.approval, proposal, planned_predecessors)
         require(set(attempt['retry_of'])==set(collisions), 'Retry approval must bind all and only prior failed attempts')
 
     def summary(self):

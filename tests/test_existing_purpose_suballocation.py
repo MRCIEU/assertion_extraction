@@ -40,4 +40,14 @@ class ExistingPurposeTests(unittest.TestCase):
   self.data['phases']['early']={'approval':{'budget_class':'semantic_validation','delegated_work_package':'earlier'}}
   self.data['entry_phases']['c']='early';self.data['entries']['c']={'state':'settled','actual_gpu_seconds':1204}
   with self.assertRaises(ValueError):self.check()
+ def test_sibling_cost(self):
+  self.docs['sibling']={**self.grant,'work_package_id':'other','existing_purpose_suballocation':'other-proof'}
+  self.docs['other-proof']={**self.proof,'work_package_id':'other'}
+  self.data['phases']['sibling']={'approval':{'budget_class':'semantic_validation','delegated_work_package':'sibling'}}
+  self.data['entry_phases']['c']='sibling'
+  for state,key in [('pending','reserved_gpu_seconds'),('settled','actual_gpu_seconds')]:
+   self.data['entries']['c']={'state':state,key:320}
+   self.check(463)
+   with self.assertRaisesRegex(ValueError,'Shared source'):self.check(464)
+
 if __name__=='__main__':unittest.main()
