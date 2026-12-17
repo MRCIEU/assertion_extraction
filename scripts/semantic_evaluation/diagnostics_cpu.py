@@ -46,9 +46,23 @@ def execute(package, receipt, output):
     return len(comparisons)
 
 
-if __name__=='__main__':
+def arguments(argv=None):
+    """Accept one complete binding in positional or named form, never a mixture."""
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    fields = ("package", "receipt", "output")
+    for name in fields:
+        parser.add_argument("--" + name, type=Path, action="append")
+    parser.add_argument("paths", nargs="*", type=Path)
+    options = parser.parse_args(argv)
+    if options.paths:
+        if len(options.paths) != 3 or any(getattr(options, k) for k in fields):
+            parser.error("Supply exactly three paths or three unique named arguments")
+        return dict(zip(fields, options.paths))
+    if not all(len(getattr(options, k) or []) == 1 for k in fields):
+        parser.error("Each named binding must occur exactly once")
+    return {k: getattr(options, k)[0] for k in fields}
+
+
+if __name__ == "__main__":
     os.umask(0o077)
-    parser=argparse.ArgumentParser()
-    for key in ('package','receipt','output'):
-        parser.add_argument(key,type=Path)
-    print(execute(**vars(parser.parse_args())))
+    print(execute(**arguments()))

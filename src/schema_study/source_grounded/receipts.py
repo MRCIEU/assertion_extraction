@@ -4,6 +4,7 @@ from schema_study.semantics.semantic_evaluation import stable_hash, strict_seman
 from schema_study.semantics.deterministic_source import validate_request, process
 from schema_study.semantics.semantic_runtime import verify_results
 from .pilot import check
+from .correspondence import inspect_atoms
 
 
 def audit_one(q, record, timing, certainty):
@@ -30,10 +31,12 @@ def audit_one(q, record, timing, certainty):
     result.update(json_valid=valid_json,raw=raw,generated_ids=record['generated_ids'],
                   generated_tokens=len(record['generated_ids']),elapsed_seconds=timing['elapsed_seconds'],
                   finish_reason=record['finish_reason'],raw_sha256=stable_hash(raw))
+    result['correspondence_audit'] = inspect_atoms(
+        q, raw, complete=record['finish_reason']=='eos')
     try:
         parsed=process(q,raw,record['finish_reason']=='eos',certainty=certainty)
-    except (TypeError,ValueError,KeyError,IndexError) as exc:
-        return dict(result,status='invalid_structure_or_scope',error=type(exc).__name__,reason=str(exc))
+    except (TypeError,ValueError,KeyError,IndexError,AttributeError) as exc:
+        return dict(result,status='invalid_structure_or_scope',structurally_complete=False,error=type(exc).__name__,reason=str(exc))
     findings=parsed['findings']
     atoms=[a for f in findings for a in f['atoms']]
     failures=Counter(m['reason'] for a in atoms for m in a['entity_resolution']['unavailable'])
