@@ -46,6 +46,17 @@ class Campaign(TestCase):
             sample.d['entries'][3].update(state='settled',actual_gpu_seconds=200)
             sample.check()
 
+    def test_export_requires_shared_review(self):
+        from schema_study.execution.axis_submission import check_slot
+        spec=dict(group='B',mode='evaluate')
+        slot=dict(enabled=False,automatic_retry=False,resources={},unit_id='u',specs=[spec],
+                  requires_hardware_receipt=False,requires_partial_predecessor=False,
+                  requires_training_completion=True)
+        actual=dict(spec,checkpoint='dir',checkpoint_ref=dict(path='dir/FINAL_MODEL.json'),
+                    completion_ref={},final_acceptance_ref={})
+        with self.assertRaisesRegex(ValueError,'checkpoint fields'):
+            check_slot(slot,dict(resources={},formal_conditions=[actual]),dict(unit_ids=['u'],retry_of=[]))
+
     def test_partition_tamper(self):
         rows=[dict(candidate_id=str(i),example_id=str(i)) for i in range(50)]
         parts=[]

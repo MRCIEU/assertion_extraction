@@ -1,5 +1,4 @@
 """Read-only campaign audit and non-executable ResourceLedger v2.1 proposal."""
-from collections import Counter
 import copy
 import os
 from pathlib import Path
@@ -8,7 +7,7 @@ import subprocess
 from schema_study.execution.experiment_governance import (
     CANONICAL_LEDGER, atomic_json, read_bound, file_hash, submission_argv)
 from schema_study.execution.resource_contract import (
-    COUNTERS, PER_ITEM, digest, bind_workload, require, timestamp, utc_now)
+    COUNTERS, PER_ITEM, digest, bind_workload, validate_profile, require, timestamp, utc_now)
 from schema_study.execution.resource_ledger import ResourceLedger
 from schema_study.execution.resource_phases import frozen_retry_key, scientific_key
 from schema_study.execution.resource_project_amendment import effective_project
@@ -121,7 +120,18 @@ def build(verification, out):
     require(out.resolve().parent==REPO.parent and not out.exists(),'Fresh private campaign directory required')
     commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=REPO,text=True).strip()
     require(not subprocess.check_output(['git','status','--porcelain'],cwd=REPO),'Dirty execution checkout')
+    require(subprocess.check_output(['git','branch','--show-current'],cwd=REPO,text=True).strip()==config['branch'],
+            'Unexpected execution branch')
     raw=read(verification)
+    require(raw['synthetic'] is False and raw['execution_enabled'] is False and verification.is_absolute()
+            and verification.resolve().parent==REPO.parent,'Expected private CPU evidence')
+    for a,b in [(config['baseline'],raw['source_commit']),(raw['source_commit'],commit)]:
+        subprocess.run(['git','merge-base','--is-ancestor',a,b],cwd=REPO,check=True)
+    subprocess.run(['git','diff','--exit-code','--quiet',raw['source_commit'],commit,'--',
+                    'configs/formal_axis_extension/scope.json','src/schema_study/formal_axis_extension/verify.py',
+                    'src/schema_study/execution','src/schema_study/design','src/schema_study/extraction'],
+                   cwd=REPO,check=True)
+    subprocess.run(['bash','-n','scripts/slurm/experiment_runtime.sbatch'],cwd=REPO,check=True)
     require(raw['baseline']==config['baseline'] and raw['verifier']==ref(REPO/'src/schema_study/formal_axis_extension/verify.py')
             and set(raw['verified'])==set(IDS),'Wrong CPU evidence')
     registry=read_bound(raw['registry'])
@@ -174,7 +184,15 @@ def build(verification, out):
                       gpu_profile=a['variant'],resources=s['resources'])
             a['syntax_only_argv']=submission_argv(plan,profiles,repository=REPO,
                 manifest=out/cid/'NOT_RELEASED',logs=out/cid/'logs')
-            require('--test-only' in a['syntax_only_argv'],'Unexpected live submission command')
+            argv=a['syntax_only_argv']
+            argv[argv.index('--signal=B:USR1@60')]='--signal=B:USR1@900'
+            argv.append(snap['site']['path'])
+            require({'--test-only','--no-requeue','--export=NIL','--gres=gpu:rtx_3090:1',
+                     '--time='+str(a['duration']//60)}<=set(argv) and Path(argv[-3]).is_file(),
+                    'Unexpected scheduler arguments')
+    scheduler={k:profiles[k] for k in ('cluster','account','partition')}
+    scheduler['profile_sha256']=digest(profiles)
+    validate_profile(dict(ledger_path=CANONICAL_LEDGER,scheduler=scheduler),profiles)
     handoff=root/'granularity_analysis_20261216/input_length_audit/entity_axis_readiness.json'
     review=dict(path=str(handoff),received=handoff.is_file(),hardware_acceptance=False,
                 prior_e5_accepted_for_e3=False,extra_benchmark_authorised=False,
@@ -186,9 +204,24 @@ def build(verification, out):
         review.update(handoff=ref(handoff),fields=list(read(handoff)),status='review_required')
     state=dict(commit=commit,branch=config['branch'],verification=ref(verification),snapshot=snap,conditions=records,
                execution_enabled=False,automatic_retry=False,submitted=[],settled=[],approval=None,
+               evaluation_gates=dict(
+                   B=['verified training selection and final readback',
+                      'review proposed final receipt field patch before exported model release',
+                      'no transfer of native batch-two evidence to other adapters',
+                      'verify measured throughput fits each non-overlapping partition'],
+                   C=['FP32 comparison at first development evaluation and selected checkpoint',
+                      '32 paired rows per panel, rtol=atol=1e-5, identical decisions']),
                e3_review=review,priority=list(IDS),profile=save('profile.DISABLED.PRIVATE.json',profiles))
     manifest=save('CAMPAIGN.DISABLED.PRIVATE.json',state)
-    resources=dict(config,**scope,frozen_units=frozen,permitted_profile_sha256=[digest(profiles)],
+    sample=save('SAMPLE.PRIVATE.json',dict(verification=ref(verification),
+                plans={k:v['inputs']['plan'] for k,v in records.items()},
+                slots={k:[s['slot'] for s in v['segments']] for k,v in records.items()}))
+    resources=dict(config,**scope,frozen_sample=sample,
+                   version='bounded-research-purpose-authority-v1',resource_envelope=None,
+                   amendment_required=dict(version='resource-project-amendment-v1',new_project_sha256=None,
+                        state='proposal',authority=None,statement=None,confirmation=None,
+                        open_allocations_permitted=False,retain_all_prior_envelopes=True),
+                   frozen_units=frozen,permitted_profile_sha256=[digest(profiles)],
                    project_id=snap['project_id'],ledger_path=snap['ledger'],previous_ledger_sha256=snap['ledger_sha256'],
                    previous_project_sha256=snap['project_sha256'],preserved_project_balance=snap['remaining'],
                    proposed_project_ceiling=snap['project_limit']+config['maximum_additional_gpu_seconds'],

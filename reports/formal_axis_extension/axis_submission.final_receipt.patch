@@ -1,0 +1,12 @@
+--- a/src/schema_study/execution/axis_submission.py
++++ b/src/schema_study/execution/axis_submission.py
+@@ -35,6 +35,9 @@
+             extra.update(('resume','resume_checkpoint_ref'))
+         if slot['requires_training_completion']:
+             extra.update(('checkpoint','checkpoint_ref','completion_ref'))
++            if (spec.get('group') == 'B' and
++                    Path(actual.get('checkpoint_ref', {}).get('path', '')).name == 'FINAL_MODEL.json'):
++                extra.add('final_acceptance_ref')
+         require(set(actual)==set(spec)|extra and all(actual[k]==v for k,v in spec.items()),
+                 'Formal inputs or checkpoint fields differ')
+     if slot.get('paired') and not slot['requires_partial_predecessor']:
