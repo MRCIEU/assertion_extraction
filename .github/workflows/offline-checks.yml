@@ -1,0 +1,24 @@
+name: Manual offline checks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PYTHONPATH: src:tests:tests/formal_axis_extension
+      PYTHONDONTWRITEBYTECODE: "1"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Synthetic fixtures only
+        run: |
+          python3 -S -m unittest test_events test_axis_validation test_handoff test_six_conditions test_export_receipt test_resource_phases
+          python3 -S -m schema_study.execution.efficiency_submission --help
+          bash -n scripts/slurm/efficiency_validation.sbatch

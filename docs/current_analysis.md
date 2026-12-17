@@ -43,3 +43,13 @@ The tests exercise receipt validation, repeated events, ledger recovery and scor
 | Earlier review, planning and repair branches | Preserve provenance and compatibility redirects. Consider archival only after checking external dependencies. |
 
 See the [module map](repository_organisation.md) and [compatibility map](module_compatibility.json) for historical paths. The integration branch is for review. Its use does not change the repository default branch.
+
+## Technical validation and interpretation
+
+The manual CI workflow uses standard-library synthetic fixtures, a command-line help check and shell syntax validation. It has no automatic push trigger. The full numerical suite requires an isolated research environment. Neither suite replaces acceptance of an actual allocation.
+
+The technical validation entry point is `execution/efficiency_validation.py`. The axis contract in `execution/axis_compatibility.py` limits each independently fitted adapter to the same 16 development candidates under original, pretokenised and paired decoding. The small panel can reject a mode through disagreement. It cannot prove universal equivalence. Budget screening includes startup, the whole measured pass, input-length variation, generation tails and publication. The original inference path remains subject to capacity checks.
+
+The E3 hardware check separates an unlabelled longest-input capacity probe from one isolated training update using training examples only. Compare full checkpoint state after restoration. Compare original and cached FP32 predictions on the fixed development panel. Preserve separate evidence for the first development assessment and model selection. Never promote a validation checkpoint.
+
+`granularity_analysis/sentence_strata.py` groups matched outcomes by the minimum sentence gap between annotated mentions. Keep missing gaps separate, retain the complete negative population for false-positive rates and weight the source sample only for its intended positive-reference estimand. Relation detection alone does not measure fidelity. The break-even calculation assumes equal source mass per reference and valid observations throughout. It provides a sensitivity scenario only.

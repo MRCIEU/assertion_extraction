@@ -17,13 +17,17 @@ STRICT_FIELDS=('losses','parameter_sha256','optimizer_sha256','scheduler','rng_s
 
 
 def validate_manifest(plan):
-    require(plan['contract']=='bp1-execution/v1' and plan['efficiency_contract']=='paired-efficiency-validation/1' and plan['benchmark'] in MODES,'Unknown benchmark')
-    require(plan['resources']['walltime_seconds']==MODES[plan['benchmark']],'Allocation ceiling differs')
+    from .axis_compatibility import CONTRACT, validate
+    axis = plan['efficiency_contract'] == CONTRACT
+    require(plan['contract']=='bp1-execution/v1' and (axis or plan['efficiency_contract']=='paired-efficiency-validation/1') and plan['benchmark'] in MODES,'Unknown benchmark')
+    require(plan['resources']['walltime_seconds']==(1200 if axis else MODES[plan['benchmark']]),'Allocation ceiling differs')
     r=plan['resources'];require(r['gpus']==r['nodes']==r['tasks']==1 and r['cpus']==4 and r['memory_mib']==32768,'Resource scope differs')
     require(r['account']=='sscm013902' and r['partition']=='gpu' and r['qos']=='normal','Scheduler scope differs')
     require(r['gres']==('gpu:a100:1' if plan['benchmark']=='encoder-mig' else 'gpu:rtx_3090:1'),'GPU request differs')
     require(r['min_gpu_memory_mib']==(19000 if plan['benchmark']=='encoder-mig' else 23000),'GPU capacity gate differs')
     require(plan['automatic_retry'] is False and plan['publication_seconds']==120,'Recovery/exit scope differs')
+    if axis:
+        return validate(plan)
     panel=read_bound(plan['panel']);require(panel['version']=='paired-efficiency-panel/1','Panel differs')
     rows=panel['development'];encoder=plan['benchmark']!='qwen-adapter'
     require(len(rows)==(32 if encoder else 16) and len({x['example_id'] for x in rows})==len(rows),'Development identity count differs')
@@ -218,7 +222,9 @@ def run_qwen(gate,root):
             ids=render_tokens(tok,row['messages'])['input_ids'];require(ids==row['qwen_input_ids'],'Frozen Qwen input differs')
             tokens.append({'request_id':row['example_id'],'input_ids':ids,'input_tokens':len(ids),'input_sha256':token_identity(ids),'max_new_tokens':384})
     result={};reference=None
-    for mode in QWEN_MODES:
+    axis = panel['version'] == 'axis-technical-panel/1'
+    for mode in gate.plan['modes']:
+        observed = []
         batch_size=2 if mode=='batch2' else 1;prefix=None;m=Meter();records=[];torch.cuda.reset_peak_memory_stats()
         if mode=='prefix':
             # NF4/adapter mixed dtype must satisfy the existing exact cache contract.
@@ -230,13 +236,16 @@ def run_qwen(gate,root):
             except ValueError as e:
                 result[mode]={'status':'incompatible','reason':str(e)};continue
         batches=[list(range(batch_size))]+[list(range(i,min(i+batch_size,len(rows)))) for i in range(0,len(rows),batch_size)]
+        if axis:
+            batches = batches[1:]
         start=time.perf_counter()
         with torch.no_grad():
-            for bi,indices in enumerate(batches):
+            for bi,indices in enumerate(batches, start=int(axis)):
                 boundary(gate,'generation_batch',60);t=time.perf_counter();gate(panel['condition'],'evaluate',cfg)
                 if mode=='original':
                     row=rows[indices[0]]
                     with m.phase('tokenisation'):ids=render_tokens(tok,row['messages'])['input_ids']
+                    require(ids==tokens[indices[0]]['input_ids'], 'Runtime tokenisation drift')
                     with m.phase('host_to_device',True):x=torch.tensor([ids],device=rt['device']);mask=torch.ones_like(x)
                     with m.phase('generation',True):generated=model.generate(input_ids=x,attention_mask=mask,max_new_tokens=384,pad_token_id=tok.pad_token_id,eos_token_id=tok.eos_token_id,**s['generation'])
                     tail=generated[0,len(ids):].tolist();done=tok.eos_token_id in tail
@@ -248,12 +257,16 @@ def run_qwen(gate,root):
                     record={**out,'parsed':parsed,'input_sha256':tokens[i]['input_sha256'],'warmup':bi==0}
                     persist(root/f'{mode}-{bi:02d}-{i:02d}.PRIVATE.json',record,m)
                     if bi:records.append(record)
+                if bi:observed.append(time.perf_counter()-t)
                 gate.budget.observe('generation_batch',time.perf_counter()-t)
         require(len(records)==16,'Incomplete Qwen mode')
         if reference is None:reference=records
         fields=('request_id','generated_ids','raw','finish_reason','output_complete','parsed','input_sha256')
         correspondence=[{'request_id':a['request_id'],'exact':{k:a[k]==b[k] for k in fields}} for a,b in zip(reference,records)]
-        result[mode]={'accepted':all(all(x['exact'].values()) for x in correspondence),'correspondence':correspondence,'records':records,'timings':m.report(),'end_to_end_seconds_with_warmup':time.perf_counter()-start,'memory':memory(torch),'warmup_presentations':batch_size,'measured_presentations':16}
+        result[mode]={'accepted':all(all(x['exact'].values()) for x in correspondence),'correspondence':correspondence,'records':records,'timings':m.report(),'end_to_end_seconds_with_warmup':time.perf_counter()-start,'memory':memory(torch),'batch_seconds':observed,'warmup_presentations':0 if axis else batch_size,'measured_presentations':16}
+        if axis:
+            result[mode]['startup'] = meter.report()
+            result[mode]['input_lengths'] = [q['input_tokens'] for q in tokens]
         atomic_json(root/f'{mode}.PRIVATE.json',result[mode]);del prefix
     atomic_json(root/'ACCEPTANCE.PRIVATE.json',result);return result
 
@@ -296,7 +309,11 @@ def main():
                 devices=diagnostics['devices'];require(len(devices)==1 and devices[0]['name']=='NVIDIA A100-SXM4-80GB MIG 1g.20gb','MIG profile differs')
             verify_large_binaries(core);atomic_json(root/'hardware.PRIVATE.json',{'job':job,'diagnostics':diagnostics,'determinism':deterministic_execution()})
             for asset in panel['assets']:require(_file_hash(asset['path'])==asset['sha256'],'Asset identity changed')
-            result=run_qwen(gate,root) if plan['benchmark']=='qwen-adapter' else run_encoder(gate,root)
+            if panel['version']=='axis-technical-panel/1' and plan['benchmark']=='encoder-rtx':
+                from .axis_compatibility import run_long_input
+                result=run_long_input(gate,root)
+            else:
+                result=run_qwen(gate,root) if plan['benchmark']=='qwen-adapter' else run_encoder(gate,root)
             atomic_json(root/'completion.PRIVATE.json',{'completed':True,'panel':plan['panel'],'manifest_sha256':plan['_manifest_sha256'],'scientific_condition_completed':False,'benchmark_acceptance_file':str(root/'ACCEPTANCE.PRIVATE.json')})
         except PlannedStop as e:atomic_json(root/'partial.PRIVATE.json',{'complete':False,'reason':str(e),'automatic_retry':False})
         except BaseException as e:
