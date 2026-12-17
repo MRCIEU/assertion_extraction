@@ -123,12 +123,22 @@ class SemanticBinding(IntegratedBinding):
         units=[u for u in self.workload['units'] if u['unit_id'] in self.proposal['unit_ids']]
         items=[i for u in units for i in u['items']]
         require([i['item_id'] for i in items]==[r['request_id'] for r in rows],'Semantic workload population/order differs')
+        pilot = self.task.get('pilot_frame_ref')
+        if pilot is not None:
+            from schema_study.source_grounded.evidence import validate_frame
+            require(method == 'deterministic_source' and self.task.get('pilot_binding_version') == 1
+                    and self.refs['approval'].get('pilot_frame_ref') == pilot
+                    and self.workload.get('pilot_frame_ref') == pilot, 'Unbound pilot')
+            frame = read_bound(pilot)
+            require(frame['source_requests'] == self.task['rows'], 'Changed pilot requests')
+            validate_frame(frame, requests, items)
         for q,r,i in zip(requests,rows,items):
             if method in ('localisation','indexed_source','explicit_source','deterministic_source','clausal_source'):require(q['source_version']==self.task['population_id'],'Source population changed')
             require(i['input_sha256']==r['input_sha256'] and i['input_tokens']==r['input_tokens'] and i['target_tokens']==0,'Approved semantic tokens differ')
             require(i['output_tokens_max']==2048 and i['condition']['setting']=='zero_shot' and i['condition']['split']==q['split'],'Approved semantic scope differs')
             require(i['condition']['entity']==i['condition']['predicate']=='not_applicable','Extraction condition cannot enter semantic task')
-            require(i['condition']['dataset']==('biored' if method in ('localisation','indexed_source','explicit_source','deterministic_source','clausal_source') else 'synthetic'),'Semantic smoke dataset changed')
+            if pilot is None:
+                require(i['condition']['dataset']==('biored' if method in ('localisation','indexed_source','explicit_source','deterministic_source','clausal_source') else 'synthetic'),'Semantic smoke dataset changed')
         self.task_validated=True
         return rows
 
