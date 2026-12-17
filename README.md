@@ -1,5 +1,7 @@
 # Representation and Extraction of Biomedical Findings
 
+The [integrated research guide](docs/current_analysis.md) identifies the maintained entry points, frozen comparison and offline checks. Historical execution plans describe earlier designs.
+
 ## Research overview
 
 This study investigates how representation granularity affects the extraction and interpretation of literature-derived biomedical findings. A relational assertion expresses selected information about entities and their relationship. Its category definitions determine which distinctions can be expressed, which information is merged, and what a model is asked to predict. Agreement with reference annotations is therefore assessed alongside the separate question of how faithfully a representation conveys the source finding.
@@ -34,13 +36,26 @@ The two Qwen settings are intended to share the pinned base model, tokenizer, no
 
 BiomedBERT receives the full source and the same instructions and definitions through complete overlapping windows. Its restricted attention span and document/schema pooling differ from Qwen's computation. These differences must remain explicit when comparing approaches. Few-shot learning, other Qwen sizes, separate BF16 adaptation experiments, hyperparameter sweeps, multiple training seeds and DrugProt are outside the current formal design.
 
+The native reference is E2/P3. Varying the entity level at P3 and the predicate level at E2 gives nine distinct schemas per method, since the two axes intersect at E2/P3. This defines 27 priority conditions. The other 45 combinations allow investigation of interactions.
+
 ## Evaluation
 
 Conventional evaluation measures agreement with the frozen reference annotations: argument typing, relation detection, predicate classification and strict typed-assertion matching, with micro and macro summaries and per-class support. Native-level results and common-level comparisons answer different questions and are reported separately. Missing, duplicate, invalid and failed outputs remain visible in coverage accounting; they do not become correct negative predictions. No entity-recognition or unconditional end-to-end extraction score is claimed for a task with supplied boundaries and candidates.
 
 Semantic evaluation addresses source-grounded support, completeness of the represented finding, linguistic certainty and information coverage. Support asks whether the source warrants what an assertion says; completeness asks what relevant source information it preserves or omits. Linguistic certainty describes expressed commitment, not truth or evidential strength. Information recoverable from external knowledge is not automatically information explicitly represented in an assertion.
 
-The conventional scoring, projection and paired-analysis implementations have CPU validation with deterministic fixtures. This establishes software behaviour, not formal model performance. Sentence-level linguistic-certainty measurements have separate accepted execution evidence for the prepared source inventory. They do not establish finding-level semantic fidelity; finding linkage and source-quality review remain necessary. Under the accepted restricted semantic analysis, automated support and atomic information recall are unavailable. Prepared interfaces and synthetic semantic judgments are not empirical evaluator validation. The [evaluation interpretation guide](docs/evaluation_interpretation.md) records these boundaries without presenting unavailable measurements as zero.
+The conventional scoring, projection and paired-analysis implementations have CPU validation with deterministic fixtures. This establishes software behaviour, not formal model performance. Sentence-level linguistic-certainty measurements have separate accepted execution evidence for the prepared source inventory. They do not establish finding-level semantic fidelity; finding linkage and source-quality review remain necessary. A provisional entailment instrument is being assessed in both directions. Its synthetic controls exposed false entailment for association converted to causation. Corpus-level support and atomic recall remain unavailable pending source and evaluator validation. The [evaluation interpretation guide](docs/evaluation_interpretation.md) records these boundaries without presenting unavailable measurements as zero.
+
+## Accepted predicate comparison
+
+The accepted conditions comprise all three native models and three additional BiomedBERT models trained at E2/P0, E2/P1 and E2/P2. Across the four BiomedBERT models there are 155,488 evaluation records, including development. Comparing independently trained P0 with P3 projected to binary detection gives the following paired results.
+
+| Corpus | Candidates | Reference positives | Both detect a reference positive | Detection F1 difference, percentage points (95% interval) |
+|---|---:|---:|---:|---:|
+| BioRED test | 6,275 | 997 | 520 (52.2%) | +6.13 (2.56 to 9.92) |
+| BC8 | 26,590 | 5,673 | 2,631 (46.4%) | +9.79 (8.04 to 11.64) |
+
+P0 detected more annotated pairs and produced more calls on reference negatives. These differences describe detection at a common resolution. P0 cannot distinguish native predicate types. Joint detection restricts the comparison to a selected subset of reference positives. Neither the binary gain nor the available label information establishes how much of a source finding the assertion preserves.
 
 ## Statistical analysis
 

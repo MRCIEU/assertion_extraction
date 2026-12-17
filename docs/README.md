@@ -1,5 +1,7 @@
 # Research documentation
 
+Start with the [current analysis guide](current_analysis.md) for the accepted comparison, maintained modules and offline checks.
+
 This documentation describes how representation granularity changes the task of extracting literature-derived biomedical findings. The [research overview](../README.md) introduces the full study. The [accepted configuration](accepted_study_configuration.md) records the three extraction approaches, common population and 72 scientific conditions; exact identities remain in the frozen private manifests.
 
 The [terminology guide](scientific_terminology.md), [evaluation interpretation](evaluation_interpretation.md) and [reporting guide](scientific_reporting.md) distinguish annotation agreement, source-grounded support, completeness, linguistic certainty and evidential strength. Completed sentence-level certainty does not imply completed support or completeness evaluation. Restricted semantic analysis retains unavailable measures as unavailable.
