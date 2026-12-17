@@ -169,15 +169,19 @@ def windows(source,schemas,stats):
             expected=stats['encoder_by_condition'][e+'/P3'][split]
             sw=z['window_count'];total=z['processed_tokens']*n+totals['source_processed']
             nw=sw*n+totals['source_windows']
-            assert (expected['processed_tokens_with_window_overlap']['total'],expected['window_counts']['total'])==(total,nw)
-            assert expected['no_truncation'] and expected['schema_input_tokens']==z['token_count']
-            assert totals['logical_source']+n*(z['token_count']+4)==expected['input']['total']
-            out[split][e]=dict(**totals,docs=len(docs),source_window_identities=len(seen),
+            comparison=dict(processed=total-expected['processed_tokens_with_window_overlap']['total'],
+                            windows=nw-expected['window_counts']['total'],
+                            schema=z['token_count']+2-expected['schema_input_tokens'],
+                            source=totals['logical_source']+n*2-expected['source_input']['total'],
+                            logical=totals['logical_source']+n*(z['token_count']+4)-expected['input']['total'])
+            if any(comparison.values()):print('phase mismatch',split,e,comparison,flush=True)
+            assert expected['no_truncation']
+            out[split][e]=dict(**totals,manifest_delta=comparison,docs=len(docs),source_window_identities=len(seen),
                 schema_window_identities=len({tuple(w['input_ids']) for w in z['windows']}),
                 schema_token_types=len(set(z['input_ids'])),schema_tokens=z['token_count'],
                 processed_schema_per_pair=z['processed_tokens'],schema_processed=n*z['processed_tokens'],
                 total=total,schema_only_windows=sw*n,total_windows=nw,mixed=0,overlap=64*(nw-2*n),
-                special=2*nw,logical_max=expected['input']['max'],schema_windows_per_pair=sw,
+                special=2*nw,logical_max=max(enc['token_count'] for doc,enc in data)+z['token_count']+4,schema_windows_per_pair=sw,
                 histogram={k+sw:v for k,v in hist.items()},max_windows=max(hist)+sw,
                 ideal_eval_tokens=totals['one_per_doc']+z['processed_tokens'],
                 fifo_eval_tokens=totals['fifo_source_tokens']+z['processed_tokens'],
@@ -252,9 +256,12 @@ def main():
     cert=load(F/'wp_sem/CERTAINTY_EXECUTION_PACKAGE.v2.PRIVATE.json')
     inv={r['cache_key']:r['text'] for r in line_records(cert['inventory'])}
     occurrences={(str(r['document_id']),r['sentence_id']):r['cache_key'] for r in line_records(cert['occurrences'])}
+    bytext=defaultdict(set)
+    for (doc,sid),key in occurrences.items():
+        bytext[doc,inv[key]].add(key)
     links={};matches=Counter()
     outputs=D/'document_characteristics/candidates.PRIVATE.jsonl.gz'
-    with gzip.open(outputs,'wt') as f:
+    with gzip.open(outputs.with_suffix('.partial'),'wt') as f:
         for c in conn.execute('SELECT c.*,d.source_text,d.source_sha256 FROM candidates c JOIN documents d USING(doc_key) ORDER BY c.candidate_id'):
             doc=str(c['document_id']);sp=c['dataset']+'/'+c['split'];cid=c['candidate_id']
             text=c['source_text']
@@ -265,7 +272,9 @@ def main():
                 documents[doc]=(enc,*text_features(rawdoc,raw['mentions'][doc],enc,bydoc[c['doc_key']]))
                 for sent in documents[doc][2]:
                     key=occurrences.get((doc,sent['sentence_id']))
-                    if key and inv[key]==sent['text']:
+                    exact=bytext[doc,sent['text']]
+                    if len(exact)==1:
+                        key=next(iter(exact))
                         links[sent['sentence_id']]=dict(document_id=doc,cache_key=key,source=c['source_sha256'])
                         matches[sp]+=1
             d=documents[doc];source[sp].append((doc,d[0]))
@@ -284,6 +293,7 @@ def main():
                 feat['concept_'+side]=key
             feat.update(candidate_id=cid,document_id=doc,source_hash=c['source_sha256'],split=sp,reference=json.loads(c['fine_relations']))
             f.write(json.dumps(feat)+'\n')
+    outputs.with_suffix('.partial').replace(outputs)
     print('phase candidates',sum(len(v) for v in source.values()),flush=True)
     assert dict(ds['counts'])=={k:len(v) for k,v in source.items()}
     save('document_characteristics/certainty_links.PRIVATE.json',dict(links=links,inventory=cert['inventory'],occurrences=cert['occurrences'],matched=matches,usage='Exact indexed sentence only. No assertion attribution.'))
@@ -291,12 +301,25 @@ def main():
     ent=audit_entities(levels,concepts,by_split,representation['support'])
     save('entity_analysis/levels.json',ent)
     stats_out=windows(source,schemas,stats)
+    stored=stats['encoder_schema_validation']
+    original={r['doc_key']:r['input_sha256'] for r in line_records(stored['source_token_cache'])}
+    mismatch=Counter()
+    for split,data in source.items():
+        for doc,enc in dict(data).items():
+            if original[identity([split.split('/')[0],doc])]!=identity(enc['input_ids']):
+                mismatch[split]+=1
+    schema_ids={e:dict(content=z['schema_sha256']==stored['schema'][e+'/P3']['schema_sha256'],
+                       tokens=z['input_ids']==load(F/'encoder_schema'/('formal-v2.C.'+e+'.P3.schema_tokens.PRIVATE.json'))['input_ids']) for e,z in schemas.items()}
+    print('phase source differences',dict(mismatch),'schema differences',[e for e,d in schema_ids.items() if not all(d.values())],flush=True)
+    save('input_length_audit/identity.json',dict(source_mismatches=mismatch,schema=schema_ids))
     for split,data in stats_out.items():
         for z in data.values():z.update(totals[split])
     save('input_length_audit/windows.json',stats_out)
     save('input_length_audit/bindings.json',dict(**provenance(),database=db,registry=resume['registry'],token_manifest=file_hash(F/'token_statistics.PRIVATE.json'),
         candidates=file_hash(outputs),panel_equivalence=160,sentences_matched=matches,source_docs=len(documents),
         configs={k:{mode:read_bound(ref)[0]['config_sha256'] for mode,ref in read_bound(r['plan'])['mode_specs'].items()} for k,r in reg.items() if k.startswith('formal-v2.C.') and r['prepared']}))
+    assert not mismatch and all(all(m.values()) for m in schema_ids.values())
+    assert all(not any(z['manifest_delta'].values()) for data in stats_out.values() for z in data.values())
     print('ready',len(documents),matches,flush=True)
 
 

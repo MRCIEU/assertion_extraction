@@ -114,9 +114,12 @@ def main():
     schema=ds['schema'];refs=read_bound(resume['files']['cohorts.PRIVATE.json'])
     table=read_bound(resume['files']['representation.PRIVATE.json'])
     path=D/'document_characteristics/candidates.PRIVATE.jsonl.gz'
-    assert file_hash(path)==load(D/'input_length_audit/bindings.json')['candidates']
+    input_hash=file_hash(path)
     with gzip.open(path,'rt') as f:rows={x['candidate_id']:x for x in map(json.loads,f)}
-    assert len(rows)==sum(ds['counts'].values())
+    assert len(rows)==sum(ds['counts'].values()) and input_hash==file_hash(path)
+    from schema_study.design.joint_contract import identity
+    for split,expected in ds['population_hashes'].items():
+        assert identity(sorted(k for k,v in rows.items() if v['split']==split))==expected
     f=Counter();df=defaultdict(set);pairs=Counter();pd=defaultdict(set);labels=Counter()
     levels={p['level_id']:{v['label']:v['fine_members'] for v in p['categories']} for p in schema['predicate_levels']}
     levels['residual']={i:{v['label']:bool(v['residual']) for v in e['categories']} for i,e in enumerate(schema['levels'])}
@@ -156,7 +159,7 @@ def main():
                                   comparisons=paired(sub,BASE['seed'],BASE['bootstrap']))
             print('verified',sp,tag,list(map(len,samples)),flush=True)
         save('paired_cohorts/'+sp+'.json',totals[sp])
-    save('paired_cohorts/verification.json',dict(**provenance(),definition=BASE,parents=refs['files'],unique_training_concepts=len(f),training_pairs=len(pairs)))
+    save('paired_cohorts/verification.json',dict(**provenance(),definition=BASE,feature_hash=input_hash,parents=refs['files'],unique_training_concepts=len(f),training_pairs=len(pairs)))
 
 
 if __name__=='__main__':

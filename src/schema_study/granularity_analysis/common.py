@@ -42,4 +42,4 @@ def inputs():
 
 def provenance():
     return dict(job=os.environ['SLURM_JOB_ID'],baseline=BASE['baseline'],
-                revision=subprocess.check_output(['git','-C',str(REPO),'rev-parse','HEAD'],text=True).strip())
+                revision=subprocess.check_output(['/usr/bin/git','-C',str(REPO),'rev-parse','HEAD'],text=True).strip())
