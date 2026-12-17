@@ -1,5 +1,5 @@
 """BP1 read-only inputs. All new artefacts stay below the analysis directory."""
-import json, gzip, hashlib, os, subprocess
+import json, gzip, hashlib, os, re
 from pathlib import Path
 from schema_study.execution.experiment_governance import read_bound, file_hash
 
@@ -41,5 +41,19 @@ def inputs():
 
 
 def provenance():
-    return dict(job=os.environ['SLURM_JOB_ID'],baseline=BASE['baseline'],
-                revision=subprocess.check_output(['/usr/bin/git','-C',str(REPO),'rev-parse','HEAD'],text=True).strip())
+    # Compute nodes do not necessarily provide Git. Read the worktree ref.
+    meta = REPO/'.git'
+    if meta.is_file():
+        meta = REPO/meta.read_text().strip().removeprefix('gitdir: ')
+    ref = (meta/'HEAD').read_text().strip()
+    if ref.startswith('ref: '):
+        branch = ref[5:]
+        common = meta/(meta/'commondir').read_text().strip() if (meta/'commondir').exists() else meta
+        path = common/branch
+        if path.exists():
+            ref = path.read_text().strip()
+        else:
+            ref, = [x.split()[0] for x in (common/'packed-refs').read_text().splitlines() if x.endswith(' '+branch)]
+    if not re.fullmatch('[0-9a-f]{40}',ref):
+        raise ValueError('Missing source identity')
+    return dict(job=os.environ['SLURM_JOB_ID'],baseline=BASE['baseline'],revision=ref)

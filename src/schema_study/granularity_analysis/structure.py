@@ -6,7 +6,8 @@ import math
 import json
 import sqlite3
 import gzip
-from schema_study.design.joint_contract import identity, render_messages, mark_source
+from schema_study.design.joint_contract import identity, mark_source
+from schema_study.extraction.integrated_prompt import render_messages
 from schema_study.datasets.sentences import segment_document
 from schema_study.models.joint_encoder import (_encode_text, align_mentions, encode_document,
                                               encode_schema, check_encoder_limits)
@@ -232,12 +233,15 @@ def main():
     print('phase historical',flush=True)
     schemas=schema_inventory(tok,ds)
     exact=ExactEncoderInputs(tok,max_length=512,overlap=64)
+    tested=0
     for key,r in reg.items():
         if not key.startswith('formal-v2.C.') or not key.endswith('.P3') or not r['prepared']:continue
         pl=read_bound(r['plan'])
         panel=read_bound(pl['evaluation_reuse']['validation_panel'])
         for row in panel['development']:
             v=encode_document(tok,row)
+            tested+=1
+            assert encode_schema(tok,row['messages'])==schemas[key.split('.')[2]]
             assert v==exact(row) and digest(v)==row['encoder_input_digest']
             check_encoder_limits(v,panel['configuration']['runtime'])
     print('phase paired panels',flush=True)
@@ -316,7 +320,7 @@ def main():
         for z in data.values():z.update(totals[split])
     save('input_length_audit/windows.json',stats_out)
     save('input_length_audit/bindings.json',dict(**provenance(),database=db,registry=resume['registry'],token_manifest=file_hash(F/'token_statistics.PRIVATE.json'),
-        candidates=file_hash(outputs),panel_equivalence=160,sentences_matched=matches,source_docs=len(documents),
+        candidates=file_hash(outputs),panel_equivalence=tested,sentences_matched=matches,source_docs=len(documents),
         configs={k:{mode:read_bound(ref)[0]['config_sha256'] for mode,ref in read_bound(r['plan'])['mode_specs'].items()} for k,r in reg.items() if k.startswith('formal-v2.C.') and r['prepared']}))
     assert not mismatch and all(all(m.values()) for m in schema_ids.values())
     assert all(not any(z['manifest_delta'].values()) for data in stats_out.values() for z in data.values())

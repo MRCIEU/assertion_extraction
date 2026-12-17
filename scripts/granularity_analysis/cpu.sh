@@ -6,7 +6,8 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 TOKENIZERS_PAR
 export PYTHONPATH="$PWD/repository/src:$PWD/repository/tests/granularity_analysis" MPLCONFIGDIR="$PWD/logs/mpl"
 py="$(dirname "$(dirname "$PWD")")/miniforge3/envs/hf-hpc/bin/python"
 case "$1" in
- reconcile)
+ audit|reconcile)
+    if [[ "$1" == audit ]]; then "$py" -Bu -m schema_study.granularity_analysis.structure; fi
     "$py" -B -m unittest discover -s repository/tests/granularity_analysis
     "$py" -Bu -m schema_study.granularity_analysis.metrics
     exec "$py" -Bu -m schema_study.granularity_analysis.groups ;;
