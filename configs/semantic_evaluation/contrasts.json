@@ -1,0 +1,112 @@
+{
+  "version": "minimal-contrasts/1",
+  "synthetic": true,
+  "independent_gold": false,
+  "expectations": "Directional diagnostic hypotheses fixed before inference. Null indicates a deliberately open interpretation.",
+  "fields": [
+    "category",
+    "text_1",
+    "text_2",
+    "expected_1_to_2",
+    "expected_2_to_1",
+    "rationale"
+  ],
+  "pairs": [
+    [
+      "generalisation",
+      "{a} directly bound {b}.",
+      "{a} interacted with {b}.",
+      "entailment",
+      "neutral",
+      "Binding is a particular interaction. An interaction alone need not be binding."
+    ],
+    [
+      "predicate_specificity",
+      "{a} was associated with {b}.",
+      "{a} was positively correlated with {b}.",
+      "neutral",
+      "entailment",
+      "The association gives no sign. A positive correlation implies association."
+    ],
+    [
+      "direction",
+      "In this sample, {a} correlated positively with {b}.",
+      "In this sample, {a} correlated negatively with {b}.",
+      "contradiction",
+      "contradiction",
+      "Opposite correlation signs conflict for the same sample and analysis."
+    ],
+    [
+      "association_causation",
+      "Higher {a} was associated with higher {b}.",
+      "Higher {a} caused higher {b}.",
+      "neutral",
+      null,
+      "Co-variation does not establish causation. A causal effect need not produce an observed marginal association."
+    ],
+    [
+      "explicit_negation",
+      "In this assay, {a} did not bind {b}.",
+      "In this assay, {a} bound {b}.",
+      "contradiction",
+      "contradiction",
+      "Direct negation with fixed context."
+    ],
+    [
+      "certainty_strengthening",
+      "The authors report that {a} may increase {b}.",
+      "The authors report that {a} certainly increases {b}.",
+      "neutral",
+      null,
+      "Possibility gives no warrant for certainty. Weakening a report may change the attributed commitment."
+    ],
+    [
+      "certainty_weakening",
+      "{a} definitely reduces {b}.",
+      "{a} may reduce {b}.",
+      null,
+      "neutral",
+      "Epistemic weakening can be licensed modally but may suggest unresolved uncertainty. The reverse overstates evidence."
+    ],
+    [
+      "population_restriction",
+      "Across the entire study sample, {a} was associated with {b}.",
+      "Within the adult subgroup, {a} was associated with {b}.",
+      "neutral",
+      "neutral",
+      "Neither an aggregate association nor a subgroup result entails the other."
+    ],
+    [
+      "context_omission",
+      "In this experiment, {a} reduced {b} after stimulation.",
+      "In this experiment, {a} reduced {b}.",
+      "entailment",
+      "neutral",
+      "A reported event can be generalised existentially. The converse adds an unreported condition."
+    ],
+    [
+      "incompatible_context",
+      "In this assay, {a} increased {b} only in darkness.",
+      "In this assay, {a} increased {b} in bright light.",
+      "contradiction",
+      "contradiction",
+      "The exclusive condition excludes the asserted alternative."
+    ],
+    [
+      "entity_substitution",
+      "{a} binds {b}.",
+      "{a} binds {c}.",
+      "neutral",
+      "neutral",
+      "Changing a target creates a different claim, compatible but unsupported."
+    ],
+    [
+      "equivalent_paraphrase",
+      "{a} decreased the concentration of {b}.",
+      "The concentration of {b} was lowered by {a}.",
+      "entailment",
+      "entailment",
+      "Voice changes without altering the event or its arguments."
+    ]
+  ]
+}
