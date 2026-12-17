@@ -41,6 +41,16 @@ def _lookup(family: str, task_id: str) -> dict | None:
 
 def execute_task(task: dict, workdir: Path, *, gpu_permitted: bool) -> dict:
     """Run one task. A production model is loaded only when GPU execution is permitted."""
+    # Preserve the exact CPU allowlist after the module move. The verifier
+    # alias returns the same not-started receipt and cannot initiate training.
+    aliases = {
+        "schema_study.analysis.analysis_plan:analyse_records": "schema_study.analysis_plan:analyse_records",
+        "schema_study.legacy.measurement_cpu:adapt_verifier": "schema_study.measurement_cpu:adapt_verifier",
+        "schema_study.datasets.input_acceptance:validate_publication": "schema_study.input_acceptance:validate_publication",
+        "schema_study.datasets.input_acceptance:prepare_contexts": "schema_study.input_acceptance:prepare_contexts",
+    }
+    if not gpu_permitted and task.get("executor") in aliases:
+        task = dict(task, executor=aliases[task["executor"]])
     if task.get("model") == "cpu_fixture":
         from schema_study.extraction.production_lora import FixtureCausalModel, compare_interrupted_run, publish_prediction
 

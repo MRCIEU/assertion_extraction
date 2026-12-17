@@ -301,8 +301,11 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     assert stopped["steps"] == 2
     assert stopped["completed"] is False
     assert stopped["status"] == "valid_continuation_required"
-    scores = iter((0.9, 0.1))
-    selected = fit(FixtureCausalModel(), batches, configuration=configuration, steps=2, total_steps=2, score_fn=lambda _model, _step: next(scores), output_dir=tmp_path / "selection")
+    from schema_study.execution.production_runtime import record_development_boundary
+    def score_boundary(_model, step):
+        record_development_boundary(tmp_path / "selection", step, f"fixture-{step}", True, 1)
+        return {1: 0.9, 2: 0.1}[step]
+    selected = fit(FixtureCausalModel(), batches, configuration=configuration, steps=2, total_steps=2, score_fn=score_boundary, output_dir=tmp_path / "selection")
     assert selected["completed"] is True
     assert selected["best"]["development_micro_f1"] == 0.9
     assert selected["best"]["step"] == 1
@@ -310,7 +313,7 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     assert (tmp_path / "selection" / "best_adapter" / "adapter_config.json").is_file()
     saved_selection = torch.load(tmp_path / "selection" / "adapter_checkpoint.pt", map_location="cpu", weights_only=False)
     restored = FixtureCausalModel()
-    resumed = fit(restored, batches, configuration=configuration, steps=2, total_steps=2, resume=saved_selection, fresh=restored, score_fn=lambda _model, _step: 0.0)
+    resumed = fit(restored, batches, configuration=configuration, steps=2, total_steps=2, resume=saved_selection, fresh=restored, output_dir=tmp_path / "selection", score_fn=score_boundary)
     assert resumed["best"]["development_micro_f1"] == 0.9
     assert resumed["steps"] == 2
     from schema_study.extraction.production_encoder import TinyEncoder
@@ -505,7 +508,7 @@ def test_population_horizon_and_scheduler_are_distinct():
     assert context_sources("drugprot") == ("drugprot",)
 
 
-def test_controller_requeue_preflight_and_backend(tmp_path: Path):
+def test_controller_requeue_preflight_and_backend(tmp_path: Path, monkeypatch):
     import threading
 
     from schema_study.execution.production_dispatch import _run_generation, backend_specification
@@ -576,6 +579,7 @@ def test_controller_requeue_preflight_and_backend(tmp_path: Path):
     assert grouped["_groups"]["g"]["blocked"] == "OUT_OF_MEMORY"
     finished = {"rep": {"state": "training_completed"}, "later": {"state": "training_completed"}, "adapt": {"state": "inference_completed"}}
     assert programme_remaining(tasks, finished) is False
+    monkeypatch.setattr("schema_study.execution.production_runtime.HELD_FAMILIES", {"verifier_adaptation"})
     held = [{"task_id": "verifier", "family": "verifier_adaptation", "depends_on": [], "statuses": [], "representative": True, "representative_group": "verifier"}]
     assert controller_decisions(held, {}, 0, 0, {})[0]["reason"] == "held_pending_independent_evidence"
     assert programme_remaining(held, {}) is False
@@ -735,6 +739,8 @@ def test_device_partition_selection_and_controller(tmp_path: Path):
     assert missing["completed"] is False
     from schema_study.execution.production_dispatch import execute_task
 
+    with pytest.raises(PermissionError):
+        execute_task({"executor": "schema_study.analysis.analysis_plan:train"}, tmp_path, gpu_permitted=False)
     waiting = execute_task({"executor": "schema_study.analysis.analysis_plan:analyse_records", "family": "analysis", "task_id": "analysis", "documents": []}, tmp_path / "analysis", gpu_permitted=False)
     assert waiting["completed"] is False and waiting["status"] == "waiting_for_predictions"
     import multiprocessing
