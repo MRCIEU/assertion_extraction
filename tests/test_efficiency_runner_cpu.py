@@ -46,6 +46,24 @@ class RunnerTests(unittest.TestCase):
             self.assertTrue(result['training_accepted']);self.assertTrue(result['restoration_accepted'])
             self.assertTrue(all(v['accepted'] for v in result['evaluation'].values()))
             self.assertEqual(len(list((root/'benchmark').glob('*-step-*.PRIVATE.json'))),5)
+            from schema_study.execution.efficiency_validation import run_long_input
+            g.plan = {'panel': {'sha256': 'f' * 64}}
+            x['schema_windows'] = [dict(x['schema_windows'][0], source_start=i*2, source_end=i*2+2)
+                                   for i in range(8)]
+            x['schema_token_count'] = 16
+            r = dict(row, encoder_input_digest=digest(x), source_sha256='d' * 64)
+            g.case.update(training=[dict(r, example_id=str(i)) for i in range(16)],
+                          development=[dict(r, example_id=str(i+16)) for i in range(32)],
+                          unlabelled_longest={k:v for k,v in r.items() if k!='target'})
+            dims = iter([3974]+[3797]*16+[3660]*64)
+            with patch('schema_study.models.joint_encoder.check_encoder_limits',
+                       side_effect=lambda *_:dict(logical_context_tokens=next(dims))):
+                isolated = run_long_input(g, root/'isolated-test')
+            self.assertTrue(isolated['accepted'] and isolated['restored'])
+            self.assertEqual(isolated['state']['step'], 1)
+            self.assertEqual(len(isolated['losses']), 16)
+            self.assertIsNone(next(dims,None))
+
     def test_qwen_exact_sequences_and_optional_prefix_rejection(self):
         from schema_study.execution.efficiency_validation import run_qwen
         class Model(torch.nn.Module):
@@ -75,6 +93,15 @@ class RunnerTests(unittest.TestCase):
             self.assertTrue(all(result[k]['accepted'] for k in ('original','pretokenised','batch2')))
             self.assertEqual(result['prefix']['status'],'incompatible')
             self.assertTrue(all(x['parsed']['status'] not in ('valid_positive','valid_negative') for x in result['original']['records']))
+            axis = Gate()
+            axis.case = dict(axis.case, version='axis-technical-panel/1')
+            axis.plan = {'modes':['original','pretokenised','batch2']}
+            measured = run_qwen(axis, Path(d)/'axis')
+            self.assertEqual(model.presentations, 52 + 48)
+            self.assertEqual(list(measured), axis.plan['modes'])
+            self.assertEqual(len(measured['batch2']['batch_seconds']), 8)
+            self.assertTrue(all(r['accepted'] and not r['warmup_presentations'] for r in measured.values()))
+
     def test_tolerance_does_not_override_prediction_change(self):
         row={'example_id':'synthetic','logits':[[1.,2.],[1.,2.],[0.,1.]],'prediction':{'x':'a'}}
         changed={**row,'prediction':{'x':'b'}}

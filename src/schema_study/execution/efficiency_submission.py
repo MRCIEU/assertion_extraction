@@ -12,7 +12,9 @@ from schema_study.extraction.joint_extraction import atomic_json,_file_hash
 
 def command(plan,profile,manifest,site_binding,logs):
     r=plan['resources'];repo=Path(plan['repository'])
-    return [profile['scheduler_executables']['sbatch'],'--parsable','--no-requeue','--export=NIL','--nodes=1','--ntasks=1',
+    from .axis_compatibility import CONTRACT
+    deadline = ['--deadline='+plan['expires_at'][:19]] if plan.get('efficiency_contract') == CONTRACT else []
+    return [profile['scheduler_executables']['sbatch'],'--parsable','--no-requeue',*deadline,'--export=NIL','--nodes=1','--ntasks=1',
         '--signal=B:USR1@120','--account='+r['account'],'--partition='+r['partition'],'--qos='+r['qos'],'--gres='+r['gres'],
         '--cpus-per-task=4','--mem=32768M','--time='+str(r['walltime_seconds']//60),
         '--job-name='+plan['benchmark'],'--comment='+plan['reservation_id'],'--chdir='+str(repo),
