@@ -1,4 +1,9 @@
-# Mixed-corpus source execution · proposed integration change only
+# Mixed-corpus source binding
+
+The historical proposal below predates the integrated validation path. Version 1 now binds the pilot frame in the task, approval and workload, verifies each corpus and split, and preserves the order of all frozen rows. The original indexed request identifier and the deterministic source cache key serve different purposes. The workload uses the latter. These checks confer no execution permission.
+
+## Historical proposal
+
 
 The verified four-case workload is BioRED only. The common SemanticBinding.prepare_task in src/schema_study/semantics/semantic_runtime.py currently requires BioRED for every deterministic source request, including a BC8 split. The frozen pilot has 24 BC8 cases. No mixed-corpus launch can use the unchanged check. Do not mislabel BC8 as BioRED.
 

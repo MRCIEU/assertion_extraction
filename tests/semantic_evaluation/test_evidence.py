@@ -9,14 +9,17 @@ class Evidence(TestCase):
                      population_estimation=False, rows=rows)
         for i in range(48):
             corpus, split = ('biored','test') if i%2 else ('bc8','bc8')
-            rows.append(dict(candidate_id=i, document_id=i, dataset=corpus, source_key=i,
+            rows.append(dict(candidate_id=i, document_id=i, dataset=corpus, source_key=i+100,
                              sampling=dict(candidate_id=i,corpus=corpus)))
-            requests.append(dict(candidate_id=i,document_id=i,request_id=i,cache_key=i,split=split))
-            items.append(dict(item_id=i,condition=dict(dataset=corpus,split=split)))
+            requests.append(dict(candidate_id=i,document_id=i,request_id=i,cache_key=i+100,split=split,
+                                 original_request=dict(cache_key=i)))
+            items.append(dict(item_id=i+100,condition=dict(dataset=corpus,split=split)))
         validate_frame(frame, requests, items)
         for changed in (requests[::-1],requests[:-1],requests[1:]+requests[1:2]):
             with self.assertRaises(ValueError):
                 validate_frame(frame, changed, items)
+        with self.assertRaises(ValueError):
+            validate_frame(frame, requests, [dict(items[0],item_id=0)] + items[1:])
         items[0]['condition']['dataset']='biored'
         with self.assertRaises(ValueError):
             validate_frame(frame, requests, items)

@@ -45,7 +45,8 @@ def validate_frame(frame, requests, items):
         check(row['candidate_id']==q['candidate_id']==row['sampling']['candidate_id']
               and row['sampling']['corpus']==dataset==item['condition']['dataset']
               and str(row['document_id'])==str(q['document_id'])
-              and row['source_key']==q['cache_key'] and item['item_id']==q['request_id']
+              and row['source_key']==q['cache_key']==item['item_id']
+              and q['request_id']==q['original_request']['cache_key']
               and item['condition']['split']==q['split']=={'biored':'test','bc8':'bc8'}[dataset],
               'Pilot provenance or order mismatch')
 
