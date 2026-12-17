@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-import subprocess
+import re
 
 from schema_study.design.joint_contract import identity
 from schema_study.design.study_package import VERSION, verify_bundle
@@ -204,8 +204,14 @@ def verify(root, out):
                            checkpoint_selection=cfg['scientific']['checkpoint_selection'],
                            planned_hours=central,requested_seconds=sum(train+ev)*3600)
         print('Verified',cid,flush=True)
+    # The compute image may omit Git. Read the dedicated checkout's loose
+    # branch reference and verify ancestry with Git in the release-side audit.
+    branch='refs/heads/'+config['branch']
+    require((REPO/'.git/HEAD').read_text().strip()=='ref: '+branch,'Wrong CPU checkout')
+    revision=(REPO/'.git'/branch).read_text().strip()
+    require(re.fullmatch('[0-9a-f]{40}',revision),'Invalid CPU checkout revision')
     result=dict(verified=verified,registry=prior['registry'],asset_files=len(hashed),as_of=utc_now(),
-                source_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=REPO,text=True).strip(),
+                source_commit=revision,
                 verifier=ref(Path(__file__)),baseline=config['baseline'],synthetic=False,execution_enabled=False)
     atomic_json(out,result)
 
