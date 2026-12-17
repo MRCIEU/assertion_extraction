@@ -1,0 +1,23 @@
+{
+  "baseline": "d3ec849ddffd391c051b91091d9005eddca351de",
+  "branch": "research/formal-axis-extension-20261216",
+  "work_package_id": "formal-axis-extension-20261216",
+  "state": "proposal",
+  "maximum_additional_gpu_seconds": 1108800,
+  "maximum_requested_gpu_seconds": 1108800,
+  "maximum_workers": 3,
+  "maximum_single_allocation_seconds": 79200,
+  "maximum_outstanding_gpu_seconds": 237600,
+  "maximum_attempts_per_logical_allocation": 1,
+  "duration_days_from_activation": 120,
+  "automatic_retry": false,
+  "automatic_requeue": false,
+  "conditions": [
+    ["formal-v2.B.E2.P0", 42.30, [14], [21,21]],
+    ["formal-v2.C.E0.P3", 19.45, [12,12], [2]],
+    ["formal-v2.C.E1.P3", 20.49, [13,13], [2]],
+    ["formal-v2.B.E2.P1", 43.14, [14], [21,21]],
+    ["formal-v2.B.E2.P2", 43.69, [14], [21,21]],
+    ["formal-v2.C.E3.P3", 45.39, [21,21,21,21], [2]]
+  ]
+}
