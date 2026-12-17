@@ -453,6 +453,41 @@ def execution_inputs(spec, refs):
     return condition, config
 
 
+def verify_adapter_export(spec, final, acceptance, completion, binding):
+    """Require a fresh tensor readback tied to this exact supervised fit."""
+    root = Path(spec['checkpoint'])
+    require(root.is_absolute() and root.resolve() == root and
+            spec['checkpoint_ref']['path'] == str(root / 'FINAL_MODEL.json'),
+            'Noncanonical adapter export')
+    training_ref = acceptance.get('training_acceptance_ref')
+    training = read_bound(training_ref)
+    header = final['source_header']
+    require(training.get('status') == 'PASSED' and training.get('synthetic') is False
+            and training.get('binding') == header.get('binding') == binding
+            and training.get('completion_ref') == spec['completion_ref']
+            and training.get('training_config_ref') == spec['training_configuration_ref']
+            and final['selection_evidence'] == [spec['completion_ref'], training_ref],
+            'Adapter selection evidence differs')
+    require(header.get('synthetic') is False and header.get('epoch') == 1 and header.get('cursor') == 0
+            and training['steps'] == header['step'] == header['total_steps'] == completion['total_steps'] == 1171
+            and training['presentations'] == 18725 and training['checkpoint'] == final['source_checkpoint']
+            and completion['selected_checkpoint'] == final['source_checkpoint'],
+            'Adapter was not selected at the complete supervised horizon')
+    inventory = training['checkpoint_inventory']
+    require(Path(inventory['path']) == Path(final['source_checkpoint']) / 'files.json'
+            and inventory['sha256'] == final['source_files_sha256']
+            and read_bound(inventory) == final['source_files']
+            and file_hash(Path(final['source_checkpoint']) / 'header.json') == final['source_files']['header.json']
+            and json.loads((Path(final['source_checkpoint']) / 'header.json').read_text()) == header,
+            'Wrong training inventory')
+    exported = {k:v for k,v in final['source_files'].items() if k.startswith('adapter/')}
+    require({'adapter/adapter_config.json','adapter/adapter_model.safetensors'} <= set(exported)
+            and exported == final['files'] and acceptance.get('all_tensors_equal') is True
+            and acceptance.get('tensor_count') == training['adapter_tensors'] == 504
+            and training.get('all_adapter_tensors_finite') is True
+            and training.get('adapter_precision') == 'float32', 'Wrong adapter readback')
+
+
 def verify_checkpoint_receipts(spec, condition, configuration):
     """Pin prior weights to the exact files manifest in this formal approval.
 
@@ -493,6 +528,8 @@ def verify_checkpoint_receipts(spec, condition, configuration):
         require(completion.get('status')=='completed' and completion.get('binding')==expected
                 and Path(completion['selected_checkpoint']).resolve()==Path(final['source_checkpoint']).resolve(),
                 'Final model differs from completed training selection')
+        if group == 'B' and condition.get('predicate_level') in ('P0', 'P1', 'P2'):
+            verify_adapter_export(spec, final, acceptance, completion, expected)
         return
     require(isinstance(reference, dict) and Path(reference.get('path', '')).resolve() == root/'files.json',
             'Checkpoint receipt does not bind this exact checkpoint directory')

@@ -35,8 +35,19 @@ def check_slot(slot, plan, proposal):
             extra.update(('resume','resume_checkpoint_ref'))
         if slot['requires_training_completion']:
             extra.update(('checkpoint','checkpoint_ref','completion_ref'))
+            if spec.get('group') == 'B' and spec.get('mode') == 'evaluate':
+                extra.add('final_acceptance_ref')
         require(set(actual)==set(spec)|extra and all(actual[k]==v for k,v in spec.items()),
                 'Formal inputs or checkpoint fields differ')
+        if 'final_acceptance_ref' in extra:
+            from schema_study.execution.experiment_governance import canonical_condition, verify_checkpoint_receipts
+            require(isinstance(actual['checkpoint'], str)
+                    and (Path(actual['checkpoint'])/'FINAL_MODEL.json').is_file(),
+                    'Qwen axis evaluation requires the selected export')
+            condition = canonical_condition(read_bound(spec['condition_ref']))
+            require(condition['condition_id'] == spec['condition_id'] == slot['condition_id']
+                    and condition['group'] == 'B', 'Wrong adapter condition')
+            verify_checkpoint_receipts(actual, condition, read_bound(spec['config_ref']))
     if slot.get('paired') and not slot['requires_partial_predecessor']:
         require(slot['paired']==plan.get('encoder_evaluation_reuse'), 'Paired panel missing')
 

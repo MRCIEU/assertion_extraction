@@ -46,7 +46,7 @@ class Campaign(TestCase):
             sample.d['entries'][3].update(state='settled',actual_gpu_seconds=200)
             sample.check()
 
-    def test_export_requires_shared_review(self):
+    def test_export_rejects_nonexistent_directory(self):
         from schema_study.execution.axis_submission import check_slot
         spec=dict(group='B',mode='evaluate')
         slot=dict(enabled=False,automatic_retry=False,resources={},unit_id='u',specs=[spec],
@@ -54,7 +54,7 @@ class Campaign(TestCase):
                   requires_training_completion=True)
         actual=dict(spec,checkpoint='dir',checkpoint_ref=dict(path='dir/FINAL_MODEL.json'),
                     completion_ref={},final_acceptance_ref={})
-        with self.assertRaisesRegex(ValueError,'checkpoint fields'):
+        with self.assertRaisesRegex(ValueError,'selected export'):
             check_slot(slot,dict(resources={},formal_conditions=[actual]),dict(unit_ids=['u'],retry_of=[]))
 
     def test_partition_tamper(self):
