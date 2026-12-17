@@ -302,7 +302,7 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     assert stopped["completed"] is False
     assert stopped["status"] == "valid_continuation_required"
     scores = iter((0.9, 0.1))
-    selected = fit(FixtureCausalModel(), batches, configuration=configuration, steps=2, total_steps=2, score_fn=lambda _model: next(scores), output_dir=tmp_path / "selection")
+    selected = fit(FixtureCausalModel(), batches, configuration=configuration, steps=2, total_steps=2, score_fn=lambda _model, _step: next(scores), output_dir=tmp_path / "selection")
     assert selected["completed"] is True
     assert selected["best"]["development_micro_f1"] == 0.9
     assert selected["best"]["step"] == 1
@@ -310,7 +310,7 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     assert (tmp_path / "selection" / "best_adapter" / "adapter_config.json").is_file()
     saved_selection = torch.load(tmp_path / "selection" / "adapter_checkpoint.pt", map_location="cpu", weights_only=False)
     restored = FixtureCausalModel()
-    resumed = fit(restored, batches, configuration=configuration, steps=2, total_steps=2, resume=saved_selection, fresh=restored, score_fn=lambda _model: 0.0)
+    resumed = fit(restored, batches, configuration=configuration, steps=2, total_steps=2, resume=saved_selection, fresh=restored, score_fn=lambda _model, _step: 0.0)
     assert resumed["best"]["development_micro_f1"] == 0.9
     assert resumed["steps"] == 2
     from schema_study.extraction.production_encoder import TinyEncoder
@@ -559,7 +559,8 @@ def test_controller_requeue_preflight_and_backend(tmp_path: Path):
     continued = reconcile_entry({"job_id": "501", "state": "running"}, "slurm_completed", {"scientific": "valid_continuation_required"}, task_id="rep", slurm_state="COMPLETED")
     assert continued["state"] == "valid_continuation_required"
     retried = reconcile_entry({"job_id": "9", "state": "running"}, "retryable", None, task_id="rep", slurm_state="TIMEOUT")
-    assert retried["state"] == "retryable_failure"
+    assert retried["state"] == "valid_continuation_required"
+    assert retried["reason"] == "planned_walltime_continuation"
     closed = reconcile_entry({"job_id": "9", "state": "running", "attempts": 2}, "retryable", None, task_id="rep", slurm_state="NODE_FAIL")
     assert closed["state"] == "terminal_failure"
     assert interpret_slurm("9", {}, None) == "unknown"
@@ -728,7 +729,7 @@ def test_device_partition_selection_and_controller(tmp_path: Path):
     }, tmp_path / "generate")
     assert generated["completed"] is True
     assert generated["status"] == "inference_completed"
-    assert "Read the passage." in (tmp_path / "generate" / "predictions.jsonl").read_text(encoding="utf-8")
+    assert "Read the passage." in (tmp_path / "generate" / "predictions_legal_label.jsonl").read_text(encoding="utf-8")
     assert generated["backend"]["structured_outputs"] is True
     missing = _run_generation({"family": "zero_shot", "requests": []}, tmp_path / "empty")
     assert missing["completed"] is False

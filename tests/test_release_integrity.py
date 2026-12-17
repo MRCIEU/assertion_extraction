@@ -157,7 +157,7 @@ def test_snapshot_marker_is_the_execution_revision(tmp_path: Path):
 def test_execution_snapshot_is_not_a_storage_collision():
     from schema_study.execution.paths import get_paths, overlaps
 
-    storage = Path("/lus/lfs1aip2/projects/b5ac/project_1")
+    storage = Path("/synthetic/research-storage/project")
     snapshot = storage / "execution_snapshots" / "4e29f048bcd72427ec097c080521971d9f91a269"
     assert overlaps(storage, snapshot) is False
     assert overlaps(storage, storage / "data") is True
@@ -380,7 +380,8 @@ def test_prompt_cell_does_not_require_a_training_seed(tmp_path: Path):
     assert _cell_accepted("prompts", cell, task, {"state": "inference_completed"}) is False
 
 
-def test_prompt_preparation_is_submitted_ahead_of_bulk_training():
+def test_prompt_preparation_is_submitted_ahead_of_bulk_training(monkeypatch):
+    monkeypatch.setattr("schema_study.execution.production_runtime.prompts_ready_to_build", lambda: True)
     from schema_study.execution.production_plan import MAX_QUEUED_JOBS
     from schema_study.execution.production_runtime import controller_decisions
 
@@ -392,7 +393,8 @@ def test_prompt_preparation_is_submitted_ahead_of_bulk_training():
     assert by_id["train-cell"]["action"] == "defer"
 
 
-def test_prompt_validation_waits_until_preparation_finishes():
+def test_prompt_validation_waits_until_preparation_finishes(monkeypatch):
+    monkeypatch.setattr("schema_study.execution.production_runtime.prompts_ready_to_build", lambda: True)
     from schema_study.execution.production_plan import MAX_QUEUED_JOBS
     from schema_study.execution.production_runtime import controller_decisions
 
