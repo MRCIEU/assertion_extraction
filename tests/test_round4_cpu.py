@@ -9,8 +9,8 @@ from schema_study.legacy.generation_ledger import completed_ids, mark_generation
 from schema_study.extraction_evaluation.predictions import parse_prediction_text
 from schema_study.representation.schemas import load_schema
 
-CODE = Path("/approved/code")
-ANALYSIS = Path("/approved/research-storage/environments/analysis/bin/python")
+CODE = Path(__file__).resolve().parents[1]
+ANALYSIS = sys.executable
 
 
 def _clean_env() -> dict[str, str]:
@@ -57,7 +57,7 @@ def test_score_failure_keeps_completed_generation(tmp_path):
 
 
 def test_saved_answers_score_through_the_job_entry(tmp_path):
-    source = (CODE / "src/schema_study/smoke_qwen.py").read_text(encoding="utf-8")
+    source = (CODE / "src/schema_study/legacy/smoke_qwen.py").read_text(encoding="utf-8")
     assert "_read_requests" not in source
     completed = subprocess.run(
         [str(ANALYSIS), "-m", "schema_study.legacy.smoke_qwen", "settle", str(tmp_path)],
@@ -86,7 +86,11 @@ def test_job_script_stays_on_dev_and_uses_nil_batch():
     settings = config()
     assert settings["splits"] == ["train", "dev"]
     assert "test" not in settings["splits"]
-    model = Path("/approved/research-storage/models/Qwen__Qwen3-8B/b968826d9c46dd6066d109eabc6255188de91218")
+    import os, pytest
+    if not os.environ.get("SCHEMA_STUDY_TEST_QWEN"):
+        pytest.skip("Fixed offline Qwen snapshot not supplied")
+    model = Path(os.environ["SCHEMA_STUDY_TEST_QWEN"])
+    assert model.name == "b968826d9c46dd6066d109eabc6255188de91218"
     for name in ("config.json", "tokenizer.json", "model.safetensors.index.json"):
         assert (model / name).is_file()
 

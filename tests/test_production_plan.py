@@ -142,7 +142,7 @@ def test_resolved_tasks_are_not_marked_executable_without_preflight():
     blocked = [row for row in curriculum_sequence("coarse_to_fine", examples) if row[2] == "exposure"]
     assert mixed != blocked
     assert [row[0] for row in mixed].count("P0") == [row[0] for row in blocked].count("P0")
-    schema = load_schema(default_schema_path(Path("/approved/code"), "biored"))
+    schema = load_schema(default_schema_path(Path(__file__).resolve().parents[1], "biored"))
     rows = membership_rows(schema, "P1", "P4")
     assert all(sum(column) == 1 for column in zip(*rows))
     assert pending_requests(["a", "b", "c"], {"a": "valid_empty", "b": "retryable"}) == ["b", "c"]
@@ -255,7 +255,7 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     assert published["completed"] is True
     assert (tmp_path / "predictions.jsonl").is_file()
     hierarchical = train_hierarchical(consistency=True)
-    biored_sizes = head_sizes(load_schema(default_schema_path(Path("/approved/code"), "biored")), "biored")
+    biored_sizes = head_sizes(load_schema(default_schema_path(Path(__file__).resolve().parents[1], "biored")), "biored")
     assert hierarchical["head_sizes"] == biored_sizes
     assert hierarchical["head_sizes"]["P3"] != 5
     assert hierarchical["detail"]["consistency"] == "biored_detached_mapped_native_kl"
@@ -447,7 +447,7 @@ def test_population_horizon_and_scheduler_are_distinct():
     assert training_status(1, 10, False) == "valid_continuation_required"
     assert training_status(10, 10, False) == "valid_continuation_required"
     assert training_status(10, 10, True) == "training_completed"
-    schema = load_schema(default_schema_path(Path("/approved/code"), "biored"))
+    schema = load_schema(default_schema_path(Path(__file__).resolve().parents[1], "biored"))
     empty = interpret_generation('{"labels": []}', "c1", schema, "P4")
     assert empty["ledger_status"] == "valid_empty" and empty["retry"] is False
     invalid = interpret_generation("not json", "c1", schema, "P4")

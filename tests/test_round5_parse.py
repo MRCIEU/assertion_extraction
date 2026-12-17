@@ -8,7 +8,7 @@ from pathlib import Path
 from schema_study.extraction_evaluation.predictions import parse_prediction_text
 from schema_study.representation.schemas import load_schema
 
-ROOT = Path("/approved/code")
+ROOT = Path(__file__).resolve().parents[1]
 BIORED = load_schema(ROOT / "configs/schemas/biored.yaml")
 DRUG = load_schema(ROOT / "configs/schemas/drugprot.yaml")
 PROMPT = (ROOT / "prompts/relation_extraction.txt").read_text(encoding="utf-8")
@@ -51,9 +51,11 @@ def test_prompt_example_is_not_parsed_as_the_answer():
 
 
 def test_left_pad_mask_does_not_drop_a_real_eos_token():
-    model = Path("/approved/research-storage/models/Qwen__Qwen3-8B/b968826d9c46dd6066d109eabc6255188de91218")
-    if not model.exists():
-        return
+    import os, pytest
+    if not os.environ.get("SCHEMA_STUDY_TEST_QWEN"):
+        pytest.skip("Fixed offline Qwen snapshot not supplied")
+    model = Path(os.environ["SCHEMA_STUDY_TEST_QWEN"])
+    assert model.name == "b968826d9c46dd6066d109eabc6255188de91218"
     from transformers import AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=True)
