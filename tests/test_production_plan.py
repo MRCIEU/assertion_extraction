@@ -296,6 +296,8 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     configuration = production_configuration(micro_batch_size=2, world_size=1)
     configuration["effective_batch_size"] = 16
     configuration["eval_interval"] = 1
+    (tmp_path / "synthetic-base").mkdir()
+    configuration["base_model_path"] = str(tmp_path / "synthetic-base")
     batches = _fixture_batches(32)
     stopped = fit(FixtureCausalModel(), batches, configuration=configuration, steps=4, total_steps=4, stop_after=2)
     assert stopped["steps"] == 2
@@ -344,6 +346,7 @@ def test_torch_fixture_is_not_collected_without_torch(tmp_path: Path):
     assert continued["scientific"] == "valid_continuation_required"
     exported = json.loads((tmp_path / "selection" / "best_adapter" / "adapter_config.json").read_text(encoding="utf-8"))
     assert exported["peft_type"] == "LORA"
+    assert exported["base_model_name_or_path"] == configuration["base_model_path"]
     assert not (tmp_path / "selection" / "best_adapter" / "adapter_checkpoint.pt").exists()
     from schema_study.extraction.production_lora import cpu_collective_probe
 
