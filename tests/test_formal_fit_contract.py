@@ -38,7 +38,7 @@ class FitControlTests(unittest.TestCase):
         self.assertIsNone(args['score_fn'])
 
     def test_actual_fit_cursor_global_horizon_and_checkpoint_publication(self):
-        source=Path(__file__).resolve().parents[1]/'src/schema_study/production_lora.py'
+        source=Path(__file__).resolve().parents[1]/'src/schema_study/extraction/production_lora.py'
         tree=ast.parse(source.read_text())
         nodes=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.ClassDef)) and n.name in {'fit','BatchCursor','validate_existing_lora'}]
         compiled=compile(ast.fix_missing_locations(ast.Module(body=[ast.ImportFrom(module='__future__',names=[ast.alias(name='annotations')],level=0),*nodes],type_ignores=[])),str(source),'exec')

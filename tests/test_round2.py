@@ -74,7 +74,8 @@ def _score(gold: list[str], prediction: dict | None, schema=BIORED, level="P4") 
 def test_package_import_does_not_load_torch():
     import schema_study.models  # noqa: F401
 
-    assert "torch" not in sys.modules
+    import subprocess
+    subprocess.run([sys.executable, "-c", "import sys, schema_study.models; assert 'torch' not in sys.modules"], check=True)
     assert ROUND_MODEL_EXECUTION_PERMITTED is False
 
 

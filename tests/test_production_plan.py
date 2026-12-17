@@ -3,6 +3,12 @@ from pathlib import Path
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def isolated_input_queue(monkeypatch):
+    monkeypatch.setattr("schema_study.execution.production_runtime.external_input_build_active", lambda: False)
+
+
 from schema_study.extraction.production_inference import pending_requests, release_dependents
 from schema_study.execution.production_plan import (
     audit_drugprot_encoder,
@@ -46,11 +52,14 @@ def test_operational_evaluation_covers_agreed_adapters():
         "data_efficiency", "unseen_schema", "encoder_sensitivity", "lora_sensitivity",
     }
     training = [task for task in tasks if task["family"] in training_families]
-    assert len(training) == 576
+    from schema_study.execution.production_plan import CORRECTED_REPRESENTATION
+    corrected = [r for r in training if r.get('representation_version') == CORRECTED_REPRESENTATION and r['family']=='principal_training']
+    assert len(corrected) == 3 * 9 * 4 * 3
+    assert len(training) - len(corrected) == 576
     assert not any(task.get("dataset") == "bc8" and task["family"] in training_families for task in tasks)
     biored = [task for task in training if task["family"] == "principal_training" and task["dataset"] == "biored" and task["adaptation"] == "lora_sft"]
     drug = [task for task in training if task["family"] == "principal_training" and task["dataset"] == "drugprot" and task["adaptation"] == "lora_sft"]
-    assert len(biored) == 192 and len(drug) == 24
+    assert len(biored) == 192 + 2 * 9 * 4 * 3 and len(drug) == 24
     by_source: dict[str, list] = {}
     for task in tasks:
         if task["family"] == "adapter_inference":

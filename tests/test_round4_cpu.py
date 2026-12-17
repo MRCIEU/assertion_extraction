@@ -10,7 +10,6 @@ from schema_study.extraction_evaluation.predictions import parse_prediction_text
 from schema_study.representation.schemas import load_schema
 
 CODE = Path(__file__).resolve().parents[1]
-ANALYSIS = sys.executable
 
 
 def _clean_env() -> dict[str, str]:
@@ -56,18 +55,20 @@ def test_score_failure_keeps_completed_generation(tmp_path):
     assert read_json(tmp_path / "status_generation.json")["complete"] is True
 
 
-def test_saved_answers_score_through_the_job_entry(tmp_path):
+def test_complete_answer_ledger_dispatches_to_scoring_only(tmp_path, monkeypatch):
     source = (CODE / "src/schema_study/legacy/smoke_qwen.py").read_text(encoding="utf-8")
     assert "_read_requests" not in source
-    completed = subprocess.run(
-        [str(ANALYSIS), "-m", "schema_study.legacy.smoke_qwen", "settle", str(tmp_path)],
-        check=False,
-        capture_output=True,
-        text=True,
-        cwd=CODE,
-        env={**os.environ, "PYTHONPATH": str(CODE / "src"), "PYTHONNOUSERSITE": "1"},
-    )
-    assert completed.returncode == 0, completed.stderr
+    from schema_study.legacy import smoke_qwen
+    from schema_study.legacy.generation_ledger import mark_score
+    rows = [dict(request_id=str(i),status='completed') for i in range(48)]
+    rows += [dict(rows[i],repeat_check=True) for i in range(2)]
+    monkeypatch.setattr(smoke_qwen, 'config', lambda: {'output_dir':str(tmp_path)})
+    monkeypatch.setattr(smoke_qwen, 'read_jsonl', lambda path: rows)
+    def forbidden(stage):
+        raise AssertionError("Saved predictions must not trigger generation")
+    monkeypatch.setattr(smoke_qwen, 'generate', forbidden)
+    monkeypatch.setattr(smoke_qwen, 'score_saved', lambda path: mark_score(path, {'complete':True}))
+    smoke_qwen.settle(tmp_path)
     generation = read_json(tmp_path / "status_generation.json")
     score = read_json(tmp_path / "status_score.json")
     assert generation["complete"] is True

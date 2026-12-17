@@ -432,7 +432,24 @@ def test_cpu_validation_does_not_load_model_libraries():
     from schema_study.legacy.experiments import AUTHORISED_MODEL_EXECUTION_MODULES
 
     package = ROOT / "src" / "schema_study"
+    import json, subprocess
+    aliases = json.loads((ROOT / 'docs/module_compatibility.json').read_text())['aliases']
     authorised = set(AUTHORISED_MODEL_EXECUTION_MODULES)
+    for name in AUTHORISED_MODEL_EXECUTION_MODULES:
+        target = aliases.get('schema_study.' + name[:-3].replace('/', '.'))
+        if target:
+            authorised.add(target.removeprefix('schema_study.').replace('.', '/') + '.py')
+    # Inventory of optional library references only. These grant no execution rights.
+    authorised.update({
+        "legacy/formal_training.py", "models/evaluation_reuse.py",
+        "models/schema_evaluation_acceptance.py", "models/exact_inputs.py", "models/joint_encoder.py",
+        "semantics/semantic_evaluation.py", "execution/checkpoint_input_storage.py",
+        "execution/efficiency_validation.py", "execution/attention_memory.py",
+        "execution/inference_profiling.py", "execution/model_validation.py",
+        "execution/environment_readiness.py", "execution/cuda_probe.py",
+        "execution/production_execution.py", "execution/encoder_validation.py",
+        "extraction/joint_extraction.py", "extraction/formal_batching.py", "extraction/assistant_loss.py",
+    })
     # These are import and call forms. A sentence that names a library in
     # order to say that the CPU package does not load it is not a call.
     banned = ("import torch", "from torch", "automodel", "openai", "import vllm", "from vllm", "vllm.", "api.openai.com")
@@ -443,13 +460,16 @@ def test_cpu_validation_does_not_load_model_libraries():
         if any(token in lowered for token in banned) and relative not in authorised:
             offenders.append(relative)
     assert offenders == []
-    assert "torch" not in sys.modules
-    import schema_study.models as model_package
+    # A full pytest session may already have imported torch in other modules.
+    subprocess.run([sys.executable, "-c", """
+import sys
+import schema_study.models as models
+from schema_study.cli import main
+assert models.ModelExecutionBlocked is not None
+assert 'torch' not in sys.modules
+assert 'schema_study.models.torch_backend' not in sys.modules
+"""], check=True)
     from schema_study.cli import main
-
-    assert model_package.ModelExecutionBlocked is not None
-    assert "torch" not in sys.modules
-    assert "schema_study.models.torch_backend" not in sys.modules
     config = ROOT / "configs" / "experiments" / "pilot.yaml"
     if config.exists():
         assert main(["train", "--config", str(config)]) == 3

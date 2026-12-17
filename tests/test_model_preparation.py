@@ -131,7 +131,7 @@ class PreparationTests(unittest.TestCase):
                 prepared.validate_configuration({**config, field: value})
 
     def test_lora_matches_existing_contract(self):
-        tree = ast.parse((Path(prepared.__file__).parent / "learning_conditions.py").read_text())
+        tree = ast.parse((Path(prepared.__file__).parents[1] / "legacy" / "learning_conditions.py").read_text())
         targets = next(n.value for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "LORA_TARGET_MODULES" for t in n.targets))
         self.assertEqual(list(ast.literal_eval(targets)), self.config()["lora"]["target_modules"])
         func = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "lora_configuration")

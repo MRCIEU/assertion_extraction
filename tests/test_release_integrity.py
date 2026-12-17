@@ -2,6 +2,14 @@
 
 from pathlib import Path
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def isolated_input_queue(monkeypatch):
+    monkeypatch.setattr("schema_study.execution.production_runtime.external_input_build_active", lambda: False)
+
+
 from schema_study.extraction.adapter_numeric import mapped_keys
 from schema_study.preservation.checkpoint_roles import release_evidence_complete, role_weights, selected_checkpoint
 from schema_study.datasets.input_acceptance import (

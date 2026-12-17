@@ -45,7 +45,25 @@ print(len(mapping))
                 if isinstance(item, ast.ImportFrom) and item.module in reverse:
                     item.module = reverse[item.module]
             digest = hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
-            self.assertEqual(digest, row['ast_sha256'], row)
+            if (row['module'],row['symbol']) == ('schema_study.design.study_package','iter_examples'):
+                # The only allowed change is the explicit optional candidate filter
+                # introduced in 7ae3645. Pin both ASTs and also test slicing on a real
+                # SQLite fixture in test_preliminary_granularity.
+                self.assertEqual(digest, '97bda49baf98535f1f19b939ad34a58600a26f40af77508b286867c0eda714c3')
+                # Remove only the independently pinned filter to verify the
+                # original full-population AST against the untouched fixture.
+                node.args.kwonlyargs.clear()
+                node.args.kw_defaults.clear()
+                section = next(x for x in node.body if isinstance(x,ast.Try))
+                start = node.body.index(section)
+                del node.body[start-3:start]
+                loop = next(x for x in section.body if isinstance(x,ast.For))
+                del loop.body[:2]
+                section.body.pop()
+                original = hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
+                self.assertEqual(original, row['ast_sha256'])
+            else:
+                self.assertEqual(digest, row['ast_sha256'], row)
         for name, digest in frozen['files'].items():
             self.assertEqual(hashlib.sha256((ROOT/name).read_bytes()).hexdigest(), digest, name)
 
