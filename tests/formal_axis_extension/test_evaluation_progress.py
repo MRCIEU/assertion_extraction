@@ -80,3 +80,42 @@ class SplitReview(TestCase):
         self.prepare()
         self.params['checkpoint'] = 'foreign'
         self.assertRaises(ValueError, self.review)
+    def test_replay_and_join(self):
+        from schema_study.formal_axis_extension.evaluation_progress import verified_union
+        self.prepare()
+        original = self.review()
+        self.assertEqual(original, self.review())
+        self.assertRaises(ValueError,verified_union,['a','b'],[original])
+        self.assertRaises(ValueError,verified_union,['a'],[original,original])
+        self.root = self.root / 'second'
+        self.store = IncrementalPredictionStore(self.root,identity(['run','cp']))
+        self.prepare(['b'])
+        second = encoder_split_review(self.root,['b','c'],**self.params)
+        result = verified_union(['a','b'],[second, original])
+        self.assertEqual([x['example_id'] for x in result],['a','b'])
+
+    def test_noncontiguous(self):
+        from schema_study.formal_axis_extension.evaluation_progress import split_review
+        self.prepare(['b'])
+        report = split_review(self.root,['a','b'],group='C',**self.params)
+        self.assertEqual(report['state'],'noncontiguous_review_required')
+        self.assertFalse(report['executable'])
+
+    def test_invalid_qwen_is_not_pending(self):
+        from schema_study.formal_axis_extension.evaluation_progress import split_review
+        for group, point in [('A',None),('B','cp')]:
+            dest = self.root / group
+            store = IncrementalPredictionStore(dest,identity(['run',str(point)]))
+            store.put('a',dict(condition_id='condition',split='bc8',dataset='bc8',
+                                configuration_sha256='config',data_identity='data',status='parse_failure',
+                                prediction=None,raw_output='invalid',generated_token_ids=[13],
+                                input_sha256='a'*64,finish_reason='eos'))
+            snap=dest/'prediction_snapshot.json'
+            atomic(snap,incremental_snapshot(dest))
+            atomic(dest/'continuation.json',dict(binding='run',scientific_result_accepted=False,
+                   prediction_snapshot=dict(path=str(snap),sha256=digest(snap)),
+                   status='paused_at_request_boundary'))
+            report=split_review(dest,['a','b'],group=group,**dict(self.params,checkpoint=point))
+            self.assertEqual((report['pending_ids'],report['retained_invalid']),(['b'],1))
+            with self.assertRaises(ValueError):
+                split_review(dest,['a','b'],group=group,**dict(self.params,checkpoint='different'))

@@ -9,3 +9,5 @@ The [terminology guide](scientific_terminology.md), [evaluation interpretation](
 The [repository map](repository_organisation.md) describes the physical packages, canonical names and compatibility paths. The [execution interfaces](execution_interfaces.md) explain private site configuration and governed entry points. The [preservation guide](research_data_preservation.md) and [resource contract](resource_accounting.md) retain storage and resource boundaries. Neither documentation nor successful software tests grant execution authority.
 
 The [reproducibility index](reproducibility_index.md), [branch inventory](branch_inventory.md) and [consolidation validation](consolidation_validation.md) record the source integration and its practical limits. Earlier methodological and operational documents are separated in the [historical index](history/README.md). Their original paths redirect there; historical preparation statements must not be read as current execution results.
+
+See [paused evaluation and paired analysis](analysis/paired_axis_recovery.md) for the offline recovery and main-axis planning interfaces.
