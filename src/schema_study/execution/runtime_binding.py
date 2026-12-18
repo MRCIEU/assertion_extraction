@@ -235,7 +235,10 @@ def integrate(plan, refs):
         from schema_study.execution.cuda_diagnostic import DiagnosticBinding
         return DiagnosticBinding(plan, refs)
     if refs.get('task', {}).get('version') == 'semantic-task-v2':
-        from schema_study.source_grounded.evidence_runtime import EvidenceBinding
+        from schema_study.source_grounded.evidence_runtime import EvidenceBinding, FindingBinding
+        contract=refs['task'].get('protocol')
+        if isinstance(contract,dict) and contract.get('version')==FindingBinding.version:
+            return FindingBinding(plan,refs)
         return EvidenceBinding(plan, refs)
     if refs.get('task', {}).get('version') == 'semantic-task-v1':
         from schema_study.semantics.semantic_runtime import SemanticBinding

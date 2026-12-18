@@ -3,8 +3,6 @@
 This CLI has no scheduler, ledger or model-generation entry point.
 """
 import argparse
-from collections import Counter
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -15,10 +13,24 @@ from freeze import freeze, read, read_bound, file_hash, load_tokenizer, stable_h
 from schema_study.source_grounded.evidence_runtime import protocol, row_for
 from schema_study.source_grounded.statement_protocol import VERSION, REVISION, judge
 from schema_study.source_grounded.statement_analysis import (
-    audit_records, inventories, derive, analyse, controls, report, blind_review)
+    audit_records)
 from schema_study.source_grounded.paired_semantics import (
     diagnostic_summary, release, estimate, STAGES, LIMITS)
 from schema_study.semantics.semantic_runtime import verify_results
+from schema_study.source_grounded import finding_protocol as dual, finding_analysis as paired
+
+
+def revision(parts):
+    check(parts['protocol'] in (VERSION,dual.VERSION),'Unknown protocol')
+    return parts['protocol']==dual.VERSION
+
+
+def rules():
+    return dict(traceable=48,agreement=29,neutral_minimum=8,max_false_causal_entailment=1,
+                usable=6,difficult=2,shared=2,all_relation_zero='investigate_and_hold',
+                all_full_zero='report',repeated_identity_or_qualification='hold',
+                authority='central_only',eligibility='two_complete_inventories_and_both_controls')
+
 
 
 def reference(p):
@@ -33,14 +45,16 @@ def code_identity():
 
 
 def verify(package):
+    revised=revision(package)
+    stages=dual.STAGES if revised else STAGES
     check(package['commit']==code_identity() and package['enabled'] is False
-          and package['protocol']==VERSION,'Version changed or mutable approval')
-    check(package['maximum_seconds']==sum(x[2] for x in STAGES.values())
+          and package['protocol'] in (VERSION,dual.VERSION),'Version changed or mutable approval')
+    check(package['maximum_seconds']==sum(x[2] for x in stages.values())
           and tuple(package['limits'])==LIMITS and package['maximum_open']==1
           and package['automatic_retry'] is False and package['requeue'] is False
           and package['binding']=='semantic-task-v2','Budget drift')
     parts=read_bound(package['inputs'])
-    check(parts['execution_enabled'] is False and parts['protocol']==VERSION and
+    check(parts['execution_enabled'] is False and parts['protocol']==package['protocol'] and
           set(package['verified_inputs'])==set(parts['batches'])==
           {'diagnostics','controls_source','pilot_source'},'Wrong package inputs')
     for k in ('diagnostic_key','model','cases','schema','source_audit','sample','tokenizer'):
@@ -49,9 +63,29 @@ def verify(package):
         qs=read_bound(r)
         check(len(qs)==len({x['cache_key'] for x in qs})==STAGES[k][0],'Incorrect batch')
         check(all(q['protocol']['maximum']==STAGES[k][1] for q in qs),'Token cap')
-    check(stable_hash(package['contracts'])==stable_hash({k:protocol(k)for k in STAGES}),'Rule drift')
+    check(stable_hash(package['contracts'])==stable_hash({k:protocol(k,revised)for k in STAGES}),'Rule drift')
     check(read_bound(package['independent_check'])['source']==package['inputs']['sha256'],'Review drift')
     cases=read_bound(parts['cases'])
+    if revised:
+        from positive_panel import panel_check
+        amendment=read_bound(parts['amendment'])
+        parent=read_bound(amendment['parent'])
+        old=read_bound(parent['inputs'])
+        past=read_bound(old['cases'])
+        panel_check(cases,past,read_bound(parts['schema']))
+        check(read_bound(amendment['archive'])['cases']==[past[i] for i in (0,1,3)],'Historical controls')
+        check(read_bound(package['independent_check'])['controls']==[1]*8
+              and package['design_possible'] is True and
+              package['gates']==rules() and package['expiry_no_later_than']==parent['expiry_no_later_than']
+              and package['previous']==amendment['parent'] and package['requests']==258
+              and package['output_tokens']==155648,'Frozen design drift')
+        for stage in ('pilot_source','controls_source'):
+            subset=cases[8:] if stage=='pilot_source' else cases[:8]
+            for c,q in zip(subset,read_bound(parts['batches'][stage])):
+                check(q['body']==dual.prior.source_body(c['content']),'Source leakage')
+        for r,q in zip(dual.prior.diagnostics(read_bound(parts['diagnostic_key'])['rows']),
+                       read_bound(parts['batches']['diagnostics'])):
+            check(r==(q['body'],q['protocol']['variant']),'Diagnostic leakage')
     possible=[bool(x['gold']['relations']) for x in cases[:8]]
     check(len(cases)==56 and package['design_possible']==(
         sum(possible)>=6 and sum(possible[:4])>=2 and sum(possible[4:])>=2),'Incorrect control gate')
@@ -85,15 +119,16 @@ def stage_spec(parts,stage,ref,cases,links=None):
                           input_tokens=q['input_tokens'],target_tokens=0,output_tokens_max=STAGES[stage][1],
                           condition=dict(setting='zero_shot',dataset=dataset,split=split,
                                          entity='not_applicable',predicate='not_applicable')))
-    return dict(requests=ref,items=items,contexts=contexts,version=VERSION,stage=stage,
+    return dict(requests=ref,items=items,contexts=contexts,version=parts['protocol'],stage=stage,
                 population=stable_hash([parts['frame_hash'],stage,ref]),preparation_verified=True,
                 complete=False,owner_acceptance_required=True)
 
 
 def validate_rows(stage,ref,spec,tok,mid):
-    rows=[row_for(q,stage,tok,mid,32768) for q in read_bound(ref)]
+    rows=[row_for(q,stage,tok,mid,32768,spec["version"]==dual.VERSION) for q in read_bound(ref)]
     check_population('inference',rows,dict(max_requests=len(rows),max_new_tokens=STAGES[stage][1],
         max_sequence_tokens=32768,max_total_input_tokens=sum(i['input_tokens'] for i in spec['items'])))
+    check(len(rows)==len(spec['items']),'Item count')
     for r,i in zip(rows,spec['items']):
         check(timing_identity(r)['request_id']==i['item_id'] and
               stable_hash(tok.encode(r['prompt'],add_special_tokens=False))==i['input_sha256'],
@@ -140,8 +175,23 @@ def pack(folder, cross, output, expiry):
               deduplication='use complete original cache keys, all history and outstanding reservations',
               downstream='only derive from sealed inventories with this commit and verified predecessor receipt',
               recovery='inspect intents, terminal allocations and sealed outputs first. No generation replay.')
+    if revision(parts):
+        old=read_bound(parts['amendment'])['parent']
+        check(read_bound(old)['expiry_no_later_than']==expiry,'Expiry changed')
+        task.update(protocol=dual.VERSION,previous=old,binding='semantic-task-v2',gates=rules(),
+                    design_possible=test['controls']==[1]*8,contracts={k:protocol(k,True) for k in STAGES},
+                    requests=sum(s[0] for s in dual.STAGES.values()),
+                    output_tokens=sum(s[0]*s[1] for s in dual.STAGES.values()),
+                    receipts=['predictions.PRIVATE.jsonl','semantic_results.PRIVATE.json','SEMANTIC_COMPLETE',
+                              'stage.json','central settlement required'])
     verify(task)
     return freeze(output/'REQUEST.PRIVATE.json',task)
+
+
+def predecessor(record):
+    plan=read_bound(record['manifest'])
+    task=read_bound(plan['manifests']['task'])
+    return read_bound(task['source_acceptance'])['previous']
 
 
 def response(package, stage, request, record):
@@ -155,6 +205,15 @@ def response(package, stage, request, record):
     check(m['repository_commit']==package['commit'] and task['rows']==request
           and task['stage']==stage and task['version']==package['binding']
           and record['execution_id']==m['execution_id'],'Owner binding mismatch')
+    if revision(package):
+        gate=read_bound(task['source_acceptance'])
+        check(read_bound(gate['package'])==package and gate['complete'] is True
+              and gate['stage']==stage and gate['requests']==request and
+              m['resources']['walltime_seconds']==record['requested'],'Settlement mismatch')
+        if stage.endswith('judge'):
+            check(read_bound(gate['previous'])['next_requests']==request,'Previous receipt mismatch')
+        if stage.startswith('pilot'):
+            check(gate['release']==record['release'],'Release mismatch')
     receipt=verify_results(m['output_dir'],m['resource_identity'])
     check(receipt['resource_record_id']==m['execution_id'],'Different allocation')
     return audit_records(read_bound(request),receipt)
@@ -162,6 +221,8 @@ def response(package, stage, request, record):
 
 def process(package, stage, record, output, previous=None):
     parts=verify(package)
+    from schema_study.source_grounded import statement_analysis
+    api=paired if revision(package) else statement_analysis
     pilot=stage.startswith('pilot')
     cases=read_bound(parts['cases'])[8:] if pilot else read_bound(parts['cases'])[:8]
     output.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -174,6 +235,19 @@ def process(package, stage, record, output, previous=None):
         req=previous['next_requests']
     else:
         req=parts['batches'][stage]
+    if revision(package) and stage.endswith('judge'):
+        parent=read_bound(predecessor(record))
+        check(parent==previous and previous['receipt']['accepted_by_owner'] is True,
+              'Source not centrally accepted')
+        base=stage.replace('judge','source')
+        old=response(package,base,parts['batches'][base],previous['receipt'])
+        check(api.inventories(cases,old)==read_bound(previous['inventory']),'Inventory substitution')
+        model=read_bound(parts['model'])
+        tok,tid=load_tokenizer(model)
+        check(tid==read_bound(parts['tokenizer'])['identity'],'Tokenizer drift')
+        replay,links=api.derive(cases,read_bound(parts['schema']),read_bound(previous['inventory']),
+                                stable_hash(model),tok,stage)
+        check(replay==read_bound(req) and links==read_bound(previous['links']),'Modified derivation')
     outputs=response(package,stage,req,record)
     raw=freeze(output/'locked-outputs.json',outputs)
     data=dict(stage=stage,raw=raw,package=stable_hash(package),receipt=record)
@@ -183,12 +257,15 @@ def process(package, stage, record, output, previous=None):
         labels=[judge('diagnostic',q['body'],locked[q['cache_key']]['raw'],
                       locked[q['cache_key']]['finish_reason']=='eos')['p1'] for q in read_bound(req)]
         data['assessment']=diagnostic_summary(key['rows'],labels)
+        if revision(package):
+            data['assessment']['deteriorations']=[k for k,v in key['baseline']['by_group'].items()
+                if data['assessment']['by_group'][k]['agree']<v.get('agree',0)]
     elif stage.endswith('source'):
-        inv=freeze(output/'inventory.json',inventories(cases,outputs))
+        inv=freeze(output/'inventory.json',api.inventories(cases,outputs))
         model=read_bound(parts['model'])
         tok,tid=load_tokenizer(model)
         check(tid==read_bound(parts['tokenizer'])['identity'],'Tokenizer mismatch')
-        rows,links=derive(cases,read_bound(parts['schema']),read_bound(inv),stable_hash(model),tok,
+        rows,links=api.derive(cases,read_bound(parts['schema']),read_bound(inv),stable_hash(model),tok,
                           stage.replace('source','judge'))
         data.update(inventory=inv,next_requests=freeze(output/'directions.json',rows),
                     links=freeze(output/'mapping.json',links),skip_empty=not rows)
@@ -197,19 +274,23 @@ def process(package, stage, record, output, previous=None):
             spec=stage_spec(parts,next_stage,data['next_requests'],cases,links)
             validate_rows(next_stage,data['next_requests'],spec,tok,stable_hash(model))
             data['spec']=freeze(output/'judge-inputs.json',spec)
+        elif revision(package):
+            results=api.analyse(read_bound(inv),links,[],{})
+            data['positions']=freeze(output/'unavailable-positions.json',results)
+            data['assessment']=api.report(cases,results) if pilot else api.controls(cases,read_bound(inv),results)
         elif not pilot:
             data['no_usable_controls']=True
     else:
         inv=read_bound(previous['inventory'])
-        results=analyse(inv,read_bound(previous['links']),read_bound(req),outputs)
+        results=api.analyse(inv,read_bound(previous['links']),read_bound(req),outputs)
         data['positions']=freeze(output/'positions.json',results)
         if pilot:
-            data['assessment']=report(cases,results)
-            blind,key=blind_review(cases,inv,results)
+            data['assessment']=api.report(cases,results)
+            blind,key=api.blind_review(cases,inv,results)
             data['blinded']=freeze(output/'blinded.json',blind)
             data['key']=freeze(output/'key.json',key)
         else:
-            data['assessment']=controls(cases,inv,results)
+            data['assessment']=api.controls(cases,inv,results)
     return freeze(output/'stage.json',data)
 
 
@@ -251,6 +332,11 @@ def main(args):
             pilot=read_bound(read_bound(pkg['inputs'])['cases'])[8:]
             combos=sum(c['secondary']['status']=='valid_positive' for c in pilot)+48
             check(combos<=96,'Too many assertions')
+            if revision(pkg):
+                from finding_handoff import assess
+                freeze(args.output,assess(pkg,reference(args.evidence)))
+                print('PASS scientific replay only. No authority or automatic release.')
+                return
             costs=estimate(evidence['measurements'],48,combos)
             decision=release(d['assessment'],c['assessment'],evidence['checks'],costs)
             check(pkg['design_possible'] or not decision['passed'],'Controls inconsistent')

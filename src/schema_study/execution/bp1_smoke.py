@@ -15,6 +15,12 @@ from schema_study.execution.bp1_execution import require
 def timing_identity(row):
     """Source processing has a method identity, not an extraction schema condition."""
     if 'semantic_request' in row:
+        if row.get('method') == 'paired_finding':
+            from schema_study.source_grounded.finding_protocol import VERSION
+            require(row.get('semantic_binding')==row['semantic_request']['protocol']['version']==VERSION,
+                    'Unknown paired inventory binding')
+            return dict(request_id=row['request_id'],task_kind='semantic_evaluation',
+                        method=row['semantic_request']['protocol']['kind'])
         if row.get('method') == 'fixed_evidence':
             from schema_study.source_grounded.statement_protocol import VERSION
             require(row.get('semantic_binding')==VERSION, 'Unknown semantic binding')

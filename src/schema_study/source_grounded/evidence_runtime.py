@@ -6,25 +6,31 @@ from schema_study.semantics.semantic_runtime import SemanticBinding, seal_result
 from schema_study.semantics.semantic_evaluation import stable_hash, strict_semantic_json
 from .statement_protocol import bind, RULES, REVISION, VERSION, judge
 from .paired_semantics import STAGES
+from . import finding_protocol as paired
 
 
-def protocol(stage):
+def protocol(stage, dual=False):
+    if dual:
+        return dict(version=paired.VERSION,stage=stage,rules={k:list(v) for k,v in paired.RULES.items()},
+                    limits=list(paired.STAGES[stage]),compact={k:list(v) for k,v in paired.CODES.items()})
     return dict(version=VERSION,stage=stage,rules={k:list(v) for k,v in RULES.items()},limits=list(STAGES[stage]))
 
 
-def row_for(q, stage, tokenizer, identity, context):
+def row_for(q, stage, tokenizer, identity, context, dual=False):
+    builder=paired.bind if dual else bind
     p=q['protocol']
     allowed=(('diagnostic',) if stage=='diagnostics' else
              ('source',) if stage.endswith('source') else ('support','completeness'))
     require(p['kind'] in allowed and (p['variant']=='masked' or
             (stage=='diagnostics' and p['variant']=='named')), 'Unexpected input type')
     require(('evidence' in p)==stage.endswith('judge'),'Missing or unexpected evidence')
-    expected=bind(p['kind'],q['body'],identity,tokenizer,variant=p['variant'],limit=context,
+    expected=builder(p['kind'],q['body'],identity,tokenizer,variant=p['variant'],limit=context,
                   evidence=p.get('evidence'))
     require(q==expected,'Changed tokenisation, prompt or semantic request')
     return dict(request_id=q['cache_key'],prompt=render_tokens(tokenizer,q['messages'])['rendered_prompt'],
                 input_tokens=q['input_tokens'],input_sha256=q['input_ids_sha256'],
-                semantic_request=q,method='fixed_evidence',semantic_binding=VERSION)
+                semantic_request=q,method='paired_finding' if dual else 'fixed_evidence',
+                semantic_binding=paired.VERSION if dual else VERSION)
 
 
 def classify(row, raw, complete):
@@ -48,11 +54,16 @@ def classify(row, raw, complete):
 class EvidenceBinding(SemanticBinding):
     task_version='semantic-task-v2'
 
+    dual=False
+    version=VERSION
+    stages=STAGES
+    parser=staticmethod(classify)
+
     def expected_identity(self):
         stage=self.task['stage']
-        maximum,n,seconds=STAGES[stage]
+        maximum,n,seconds=self.stages[stage]
         limits=self.plan['limits']
-        require(self.plan['mode'].startswith('inference') and self.task['protocol']==protocol(stage)
+        require(self.plan['mode'].startswith('inference') and self.task['protocol']==protocol(stage,self.dual)
                 and self.refs['model']['revision']==REVISION and self.refs['model']['precision']=='bf16'
                 and self.refs['model']['quantization']=='none' and self.refs['model']['local_files_only'] is True
                 and self.refs['model']['model_id']=='Qwen/Qwen3-8B'
@@ -71,7 +82,7 @@ class EvidenceBinding(SemanticBinding):
         return dict(model=stable_hash(self.refs['model']),adapter='none',
                     tokenizer=stable_hash(self.refs['tokenizer']['identity']),
                     environment=stable_hash(self.refs['environment']),entity_schema=na,predicate_schema=na,
-                    prompt=stable_hash(protocol(stage)),dataset_version=self.task['population_id'],
+                    prompt=stable_hash(protocol(stage,self.dual)),dataset_version=self.task['population_id'],
                     backend='transformers',seed=13,decoding=stable_hash(self.plan['decoding']))
 
     def prepare_task(self):
@@ -84,16 +95,26 @@ class EvidenceBinding(SemanticBinding):
                 'Unbound acceptance')
         gate=read_bound(proof)
         require(gate['stage']==stage and gate['complete'] is True and gate['requests']==task['rows']
-                and gate['version']==VERSION and gate['population']==task['population_id'],
+                and gate['version']==self.version and gate['population']==task['population_id'],
                 'Incomplete release')
         package=read_bound(gate['package'])
-        require(package['commit']==self.plan['repository_commit'] and package['protocol']==VERSION
-                and package['contracts'][stage]==protocol(stage) and package['enabled'] is False,
+        require(package['commit']==self.plan['repository_commit'] and package['protocol']==self.version
+                and package['contracts'][stage]==protocol(stage,self.dual) and package['enabled'] is False,
                 'Changed request package')
+        if self.dual:
+            from datetime import datetime, timezone
+            expires=datetime.fromisoformat(package['expiry_no_later_than'])
+            require(package['binding']==self.task_version and expires>datetime.now(timezone.utc)
+                    and datetime.fromisoformat(self.plan['expires_at'])<=expires
+                    and package['maximum_open']==1 and package['maximum_seconds']==14400
+                    and package['automatic_retry'] is package['requeue'] is False,'Outside scope')
         if stage.startswith('pilot'):
             release=read_bound(gate['release'])
             require(package['design_possible'] is True and release['passed'] is True and
                     release['package']==stable_hash(package), 'Pilot still disabled')
+            if self.dual:
+                require(release['checks']['nonzero_relation'] is True and all(release['checks'].values())
+                        and release['usable']>=6 and read_bound(release['evidence']), 'Incomplete gate')
         if not stage.endswith('judge'):
             spec=read_bound(package['verified_inputs'][stage])
             require(all(spec[k]==gate[k] for k in ('requests','population','contexts')),
@@ -112,11 +133,11 @@ class EvidenceBinding(SemanticBinding):
                 read_bound(parts['tokenizer'])['identity']==self.refs['tokenizer']['identity'],
                 'Unbound tokenizer or checkpoint')
         model_id=stable_hash(self.refs['model'])
-        rows=[row_for(q,stage,self.tokenizer,model_id,self.plan['limits']['max_sequence_tokens'])
+        rows=[row_for(q,stage,self.tokenizer,model_id,self.plan['limits']['max_sequence_tokens'],self.dual)
               for q in requests]
         check_population(self.plan['mode'],rows,self.plan['limits'])
         require(len(rows)==self.plan['limits']['max_requests'] and
-                (stage.endswith('judge') or len(rows)==STAGES[stage][0]),'Unexpected population')
+                (stage.endswith('judge') or len(rows)==self.stages[stage][0]),'Unexpected population')
         items=[x for u in self.workload['units'] if u['unit_id'] in self.proposal['unit_ids']
                for x in u['items']]
         require([x['item_id'] for x in items]==[r['request_id'] for r in rows], 'Order mismatch')
@@ -125,14 +146,14 @@ class EvidenceBinding(SemanticBinding):
             require(cond['entity']==cond['predicate']=='not_applicable' and
                     cond['setting']=='zero_shot' and [cond['dataset'],cond['split']]==context
                     and item['input_sha256']==row['input_sha256'] and item['input_tokens']==row['input_tokens']
-                    and item['target_tokens']==0 and item['output_tokens_max']==STAGES[stage][1],
+                    and item['target_tokens']==0 and item['output_tokens_max']==self.stages[stage][1],
                     'Approved item changed')
         require(len(gate['contexts'])==len(rows),'Context count')
         self.task_validated=True
         return rows
 
     def classify_output(self,row,raw,*,complete=True):
-        return classify(row,raw,complete)
+        return self.parser(row,raw,complete)
 
     def prediction_metadata(self,row):
         q=row['semantic_request']
@@ -143,4 +164,11 @@ class EvidenceBinding(SemanticBinding):
                     resource_record_id=self.plan['execution_id'],synthetic=self.task['stage']=='diagnostics')
 
     def seal_results(self,output,rows):
-        return seal_results(output,rows,self.proposal['identity'],self.plan['execution_id'],parser=classify)
+        return seal_results(output,rows,self.proposal['identity'],self.plan['execution_id'],parser=self.parser)
+
+
+class FindingBinding(EvidenceBinding):
+    dual=True
+    version=paired.VERSION
+    stages=paired.STAGES
+    parser=staticmethod(paired.classify)

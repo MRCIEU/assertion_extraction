@@ -17,6 +17,14 @@ def verify(folder, previous, registry, predicate_root, output):
     package=read(folder/'inputs.json')
     cases=read_bound(package['cases'])
     schema=read_bound(package['schema'])
+    if 'amendment' in package:
+        from positive_panel import panel_check
+        from schema_study.source_grounded.finding_protocol import VERSION
+        check(package['protocol']==VERSION,'Unknown amendment')
+        amendment=read_bound(package['amendment'])
+        past=read_bound(read_bound(amendment['parent'])['inputs'])
+        panel_check(cases,read_bound(past['cases']),schema)
+        check(read_bound(amendment['archive'])['inference'] is False,'Archive changed')
     inputs=read(previous/'resource_records/inputs.PRIVATE.json')
     bundle=read_bound(read_bound(inputs['frame'])['bundle'])
     db=bundle['database']
