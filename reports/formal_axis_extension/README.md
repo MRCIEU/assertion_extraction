@@ -38,6 +38,12 @@ Limit the campaign to three workers, 79,200 seconds per allocation, 237,600 outs
 
 Before each release, inspect accepted outputs, predecessor, ordered cursor, existing queue and terminal jobs. Verify the immutable release and check remaining time to expiry. Use the shared lock-protected reservation transaction, bind manifest and scheduler identity, and retain the reservation for any ambiguous scheduler response until reconciled. No automatic retry or requeue. Settle each terminal allocation from allocation-level accounting, including failures. A clean pause needs an accepted complete update, matching state and exact parent. Restore model, optimizer, scheduler, random state and cursor without resetting the schedule. A failed execution or exhausted slot count requires review.
 
+## Handling a partial encoder evaluation
+
+A successful allocation can end at a request boundary. After settlement, verify the selected checkpoint and derive the ordered example IDs from the frozen split. Use `formal_axis_extension.evaluation_progress.encoder_split_review` before scoring a sequential encoder split. It verifies the receipt, snapshot, database and the exact completed prefix. A missing or contradictory receipt, a changed binding or a prediction gap requires investigation. Keep the returned inventory private.
+
+Record a verified pause independently of the other conditions. Retain every completed split and the paused split's original snapshot. A remaining suffix has no execution authority of its own. Check the original attempt and requested-duration limits before planning any additional allocation. Require complete, unique coverage and the standard scientific checks before reporting a condition as accepted.
+
 ## Analysis after scientific acceptance
 
 The acceptance helpers operate on already verified receipts and settled records. Require complete trajectories, checkpoint lineage, full split identity and one terminal prediction per candidate. Preserve raw responses and statuses privately. Keep condition-specific evidence outside the shared registry pending audited integration. Distinguish prepared, awaiting authority, submitted, running, normally paused, training complete, evaluation complete, scientifically accepted and failed or blocked states.

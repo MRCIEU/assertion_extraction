@@ -19,6 +19,6 @@ jobs:
           persist-credentials: false
       - name: Synthetic fixtures only
         run: |
-          python3 -S -m unittest test_events test_axis_validation test_handoff test_six_conditions test_export_receipt test_resource_phases
+          python3 -S -m unittest test_events test_evaluation_progress test_axis_validation test_handoff test_six_conditions test_export_receipt test_resource_phases
           python3 -S -m schema_study.execution.efficiency_submission --help
           bash -n scripts/slurm/efficiency_validation.sbatch
