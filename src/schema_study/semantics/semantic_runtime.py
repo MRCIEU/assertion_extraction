@@ -157,7 +157,7 @@ class SemanticBinding(IntegratedBinding):
         return seal_results(output,rows,self.proposal['identity'],self.plan['execution_id'])
 
 
-def seal_results(output,rows,execution,resource_record_id):
+def seal_results(output,rows,execution,resource_record_id,*,parser=parse_semantic):
     """Seal raw ledger plus explicit missing statuses; no inference or cache overwrite."""
     output=Path(output);ledger=output/'predictions.PRIVATE.jsonl';records=[];trailing_partial=False
     if ledger.exists():
@@ -175,7 +175,7 @@ def seal_results(output,rows,execution,resource_record_id):
             results.append({'request_id':rid,'status':'missing_prediction','prediction':None});continue
         actual=indexed[rid]
         require(actual['execution']==execution and actual['resource_record_id']==resource_record_id,'Semantic execution provenance changed')
-        parsed=parse_semantic(row,actual['raw'],actual.get('finish_reason')=='eos')
+        parsed=parser(row,actual['raw'],actual.get('finish_reason')=='eos')
         require(parsed['status']==actual['status'] and parsed['prediction']==actual['prediction'],'Semantic parsing differs from raw output')
         results.append(actual)
     value={'version':'semantic-result-receipt/1','results':results,'execution':execution,

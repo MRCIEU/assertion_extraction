@@ -36,7 +36,7 @@ def main():
         raise ExecutionBlocked("Stage 4A/B/D integration is absent; no model loading allowed") from exc
     allocation_deadline = time.monotonic() + max(0, time_seconds(job["TimeLimit"]) - time_seconds(job["RunTime"]))
     bindings = integrate(plan,refs)
-    if refs.get('task',{}).get('version')=='semantic-task-v1':
+    if refs.get('task',{}).get('version') in ('semantic-task-v1','semantic-task-v2'):
         from schema_study.execution.allocation_time import AllocationTime
         bindings.allocation_time=AllocationTime(max(1,allocation_deadline-time.monotonic()),90)
     from schema_study.execution.smoke_observation import SmokeObservation, gpu_process_memory

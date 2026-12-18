@@ -234,6 +234,9 @@ def integrate(plan, refs):
     if plan["mode"] == "cuda_diagnostic":
         from schema_study.execution.cuda_diagnostic import DiagnosticBinding
         return DiagnosticBinding(plan, refs)
+    if refs.get('task', {}).get('version') == 'semantic-task-v2':
+        from schema_study.source_grounded.evidence_runtime import EvidenceBinding
+        return EvidenceBinding(plan, refs)
     if refs.get('task', {}).get('version') == 'semantic-task-v1':
         from schema_study.semantics.semantic_runtime import SemanticBinding
         return SemanticBinding(plan, refs)
